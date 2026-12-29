@@ -1,0 +1,166 @@
+"""Turn measured metrics into tips, using fixed rules only.
+
+Each rule belongs to one metric and fires when the value is past one threshold, so
+every tip traces back to a single number. What happens next depends on the metric:
+
+    ok                          firm wording, unless value_range reaches back across the
+                                threshold, in which case the wording is hedged
+    low_confidence              hedged wording
+    implausible, unavailable    skipped, with the reason listed
+
+Any AI layer added later may reword these tips. It must not add, drop or decide them.
+"""
+from dataclasses import dataclass, field
+
+from metrics import IMPLAUSIBLE, LOW, OK, UNAVAILABLE
+
+
+@dataclass(frozen=True)
+class CoachingConfig:
+    """Thresholds for giving a tip. They are rough working values, not published
+    standards, and separate from MetricConfig, which only judges measurement quality."""
+    # Backswing time over downswing time. About 3 is the usual reference.
+    tempo_low: float = 2.5
+    tempo_high: float = 3.5
+    # Forward bend at address, degrees.
+    spine_tilt_low: float = 25
+    spine_tilt_high: float = 45
+    # Change in forward bend from address to impact, degrees. Negative is standing up.
+    # A frame either side of impact is worth 2 to 3 degrees, so less is not worth a tip.
+    spine_change_low: float = -5
+    # Hips towards the ball, % of torso length. Set well above zero because this reads
+    # an estimated 3 to 4 too high and tracking modes differ by about 4.
+    hip_toward_ball_high: float = 8
+    # Head movement from address to impact, % of torso length.
+    head_toward_ball_low: float = -10
+    head_toward_ball_high: float = 5
+    head_rise_low: float = -10
+    head_rise_high: float = 5
+
+
+@dataclass(frozen=True)
+class Rule:
+    id: str
+    metric: str
+    side: str        # "below" or "above" the threshold
+    threshold: str   # name of the CoachingConfig field
+    theme: str       # tips sharing a theme are often one underlying fault
+    firm: str        # {value} and {size} (value without its sign) are filled in
+    hedged: str
+    practice: str
+
+
+STAY_DOWN = "Make slow swings with your backside touching a wall or chair, and keep it touching through impact."
+STILL_HEAD = "Make half swings while keeping your head level with one spot on the background, and check it on video."
+
+RULES = [
+    Rule("tempo_quick", "tempo", "below", "tempo_low", "tempo",
+         "Your backswing is quick for your downswing: {value:.1f} to 1, where about 3 to 1 is typical.",
+         "Your backswing may be a little quick for your downswing: it measured roughly {value:.1f} to 1, where "
+         "about 3 to 1 is typical.",
+         "Count \"one, two, three\" to the top and \"one\" to the ball."),
+    Rule("tempo_slow", "tempo", "above", "tempo_high", "tempo",
+         "Your backswing is slow for your downswing: {value:.1f} to 1, where about 3 to 1 is typical.",
+         "Your backswing may be a little slow for your downswing: it measured roughly {value:.1f} to 1, where "
+         "about 3 to 1 is typical.",
+         "Count \"one, two, three\" to the top and \"one\" to the ball, without pausing at the top."),
+    Rule("setup_upright", "spine_tilt_address", "below", "spine_tilt_low", "setup",
+         "You stand quite upright at address: {value:.0f} degrees of forward bend.",
+         "You may be standing a little upright at address: about {value:.0f} degrees of forward bend.",
+         "Bend forward from the hips, not the waist, until your arms hang freely below your shoulders."),
+    Rule("setup_bent", "spine_tilt_address", "above", "spine_tilt_high", "setup",
+         "You are bent well over at address: {value:.0f} degrees of forward bend.",
+         "You may be bent over a little far at address: about {value:.0f} degrees of forward bend.",
+         "Stand slightly taller until your weight feels balanced over the middle of your feet."),
+    Rule("standing_up", "spine_change_impact", "below", "spine_change_low", "posture",
+         "You stand up through impact, losing {size:.0f} degrees of forward bend from address.",
+         "You seem to stand up a little by impact. The exact amount is uncertain.",
+         STAY_DOWN),
+    Rule("hips_to_ball", "hip_toward_ball_impact", "above", "hip_toward_ball_high", "posture",
+         "Your hips move towards the ball by impact, by {size:.0f}% of your torso length.",
+         "Your hips seem to move towards the ball by impact. The exact amount is uncertain.",
+         STAY_DOWN),
+    Rule("head_back", "head_toward_ball_impact", "below", "head_toward_ball_low", "posture",
+         "Your head moves back, away from the ball, by impact, by {size:.0f}% of your torso length.",
+         "Your head may be moving back, away from the ball, by impact: roughly {size:.0f}% of your torso length.",
+         STILL_HEAD),
+    Rule("head_forward", "head_toward_ball_impact", "above", "head_toward_ball_high", "posture",
+         "Your head moves towards the ball by impact, by {size:.0f}% of your torso length.",
+         "Your head may be moving towards the ball by impact: roughly {size:.0f}% of your torso length.",
+         STILL_HEAD),
+    Rule("head_drops", "head_rise_impact", "below", "head_rise_low", "posture",
+         "Your head drops by impact, by {size:.0f}% of your torso length.",
+         "Your head may be dropping by impact: roughly {size:.0f}% of your torso length.",
+         STILL_HEAD),
+    Rule("head_lifts", "head_rise_impact", "above", "head_rise_high", "posture",
+         "Your head lifts by impact, by {size:.0f}% of your torso length.",
+         "Your head may be lifting by impact: roughly {size:.0f}% of your torso length.",
+         STILL_HEAD),
+]
+
+# Never coached on, even if a clip happens to give a normal-looking value.
+NOT_COACHED = {
+    "shoulder_turn_top": "unreliable from one camera",
+    "x_factor_top": "unreliable from one camera",
+    "separation_impact": "unreliable from one camera",
+    "hip_turn_top": "only good for comparing your own swings, so there is no target to coach to",
+}
+
+
+@dataclass
+class Tip:
+    rule: str
+    metric: str
+    theme: str
+    hedged: bool
+    text: str
+    practice: str
+    value: float
+    unit: str
+    threshold: float
+    # Why the wording is hedged. Empty for a firm tip.
+    hedged_because: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Coaching:
+    tips: list[Tip]                 # firm ones first
+    no_tip: list[dict]              # measured, and within the thresholds
+    skipped: list[dict]             # not judged, with the reason
+
+
+def coach(metrics: list[dict], cfg: CoachingConfig = CoachingConfig()) -> Coaching:
+    """metrics are the entries of the phase 3 metrics file."""
+    by_name = {m["name"]: m for m in metrics}
+    tips, no_tip, skipped = [], [], []
+    for name in dict.fromkeys(r.metric for r in RULES):
+        m = by_name.get(name)
+        status = m["status"] if m else UNAVAILABLE
+        if status not in (OK, LOW) or m["value"] is None:
+            why = "; ".join(m["reasons"]) if m else "not in the metrics file"
+            skipped.append({"metric": name, "status": status, "reason": why})
+            continue
+        fired = [t for r in RULES if r.metric == name and (t := _apply(r, m, cfg))]
+        tips += fired
+        if not fired:
+            no_tip.append({"metric": name, "value": m["value"], "unit": m["unit"], "low_confidence": status == LOW})
+    skipped += [{"metric": n, "status": "not_coached", "reason": why} for n, why in NOT_COACHED.items()]
+    tips.sort(key=lambda t: t.hedged)  # stable, so rule order is kept within each group
+    return Coaching(tips, no_tip, skipped)
+
+
+def _apply(rule: Rule, m: dict, cfg: CoachingConfig) -> Tip | None:
+    value, threshold = m["value"], getattr(cfg, rule.threshold)
+    low, high = m["value_range"]
+    if rule.side == "below":
+        fires, certain = value < threshold, high < threshold
+    else:
+        fires, certain = value > threshold, low > threshold
+    if not fires:
+        return None
+    because = list(m["reasons"]) if m["status"] == LOW else []
+    if not certain:
+        because.append(f"the plausible range, {low:g} to {high:g}, reaches the threshold of {threshold:g}")
+    hedged = bool(because)
+    text = (rule.hedged if hedged else rule.firm).format(value=value, size=abs(value))
+    return Tip(rule.id, rule.metric, rule.theme, hedged, text, rule.practice, value, m["unit"], threshold, because)

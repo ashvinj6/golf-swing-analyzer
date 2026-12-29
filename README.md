@@ -1,9 +1,9 @@
-# Golf Swing Analyzer: phases 1 to 3
+# Golf Swing Analyzer: phases 1 to 4
 
 Phase 1 tracks the golfer in a down-the-line swing video, draws the skeleton on
 it, and saves the raw and cleaned landmarks. Phase 2 finds the frames of address,
-top of backswing and impact. Phase 3 measures the swing at those frames. There is
-no coaching feedback yet.
+top of backswing and impact. Phase 3 measures the swing at those frames. Phase 4
+gives tips from those measurements, by fixed rules.
 
 ## Setup
 
@@ -70,7 +70,8 @@ bottom) and `<name>_events.jpg` (the event frames side by side). Thresholds are 
 - **Address**: the last frame before the shoulders, hips and well-tracked hands
   start speeding up.
 - **Top**: the highest hand position before the fastest part of the downswing,
-  checked against the largest shoulder turn.
+  checked against the largest shoulder turn. If the hands pause there for more than
+  0.2 s, it is the end of the pause, and `pause_s` gives its length.
 - **Impact**: after the hand-speed peak, when the hands are back nearest their
   address position and the lead wrist is lowest, checked against the shoulders
   returning to their address angle.
@@ -102,7 +103,9 @@ landmark), `implausible` (probably a measurement error) or `unavailable`, with
 `reasons`. `value_range` shows how far the value moves if the event frames are off;
 it does not include error in the pose itself.
 
-- **Tempo and spine tilt** need no depth guess and are the most dependable.
+- **Tempo and spine tilt** need no depth guess and are the most dependable. Tempo is
+  `unavailable` when there is a pause at the top, as the ratio then depends on
+  whether the pause counts as backswing.
 - **Movement** (hips towards the ball, head towards the ball, head rise) is a
   percentage of torso length, corrected for camera drift using the ground by the
   feet (`camera.py`). The head is matched by its picture (`head.py`) because the face
@@ -116,6 +119,22 @@ it does not include error in the pose itself.
   hips still turned about 20 degrees away from the target at impact.
 - **Spine change at impact** moves several degrees within a few frames, so it is
   sensitive to the exact impact frame.
+
+## Coaching
+
+    python coach_swing.py --video myswing.mp4   # after measure_swing.py
+
+Prints the tips and writes `<name>_coaching.json`. Rules are in `coaching.py`: each
+belongs to one metric and fires past one threshold in `CoachingConfig`.
+
+- `ok` metrics give a firm tip, or a hedged one if the plausible range reaches back
+  across the threshold.
+- `low_confidence` metrics give a hedged tip.
+- `implausible` and `unavailable` metrics are skipped and listed with the reason.
+- Shoulder turn, X-factor and separation at impact are never coached on. Hip turn is
+  left out too, as it is only good for comparing your own swings.
+
+The thresholds are rough working values, not published standards.
 
 ## Limits of single-camera tracking
 

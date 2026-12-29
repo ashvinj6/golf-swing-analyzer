@@ -54,10 +54,18 @@ class EventConfig:
     # Frames whose hand height is within this of the peak, torso lengths, are
     # reported as equally plausible tops.
     top_plateau: float = 0.03
+    # Hands slower than this around the top are pausing, torso lengths / s (0.6 is
+    # about 30 cm/s).
+    pause_speed: float = 0.6
+    # A pause longer than this moves the top to the end of the pause, where the
+    # downswing starts, s. Hands hover for under 0.1 s in a swing without a pause.
+    min_pause_s: float = 0.2
+    # How uncertain the end of a pause is taken to be, either way, s.
+    pause_end_margin_s: float = 0.035
 
     # --- Impact ---
-    # Search this long after the hand-speed peak, s.
-    impact_search_s: float = 0.2
+    # Search this long after the hand-speed peak, s. Slow downswings need up to 0.25.
+    impact_search_s: float = 0.3
     # Hands further than this from their address position at the closest point,
     # torso lengths, halve the confidence.
     max_return_distance: float = 0.5
@@ -82,6 +90,8 @@ class Event:
     # Frame suggested by each separate cue, to show where they disagree.
     cues: dict[str, int] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    # Top only: length of the pause that the top was placed at the end of, s.
+    pause_s: float | None = None
 
 
 @dataclass
@@ -171,6 +181,20 @@ def _find_top(e: Event, s: Signals, fastest_drop: int, cfg: EventConfig) -> None
     a, b = _span(s.height <= s.height[i] + cfg.top_plateau, i)
     e.frame, e.frame_range = i, (a, b)
     e.cues["hands_highest"] = i
+
+    # With a real pause the highest frame is decided by jitter. Its end is a definite
+    # moment, so use that.
+    slow = s.speed <= cfg.pause_speed
+    if slow[i]:
+        start, end = _span(slow, i)
+        if s.t[end] - s.t[start] > cfg.min_pause_s:
+            e.frame = end
+            e.pause_s = round(float(s.t[end] - s.t[start]), 3)
+            near = np.flatnonzero(np.abs(s.t - s.t[end]) <= cfg.pause_end_margin_s)
+            a, b = int(near[0]), int(near[-1])
+            e.frame_range = (a, b)
+            e.cues["pause_starts"], e.cues["pause_ends"] = start, end
+            e.notes.append(f"hands pause for {e.pause_s:.2f} s at the top; the top is placed at the end of the pause")
     e.confidence = float(s.trust[a : b + 1].min(axis=1).mean())
 
 

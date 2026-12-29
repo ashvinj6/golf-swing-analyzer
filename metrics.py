@@ -227,6 +227,13 @@ def measure(poses: list[FramePose], events: list[dict], width: int, height: int,
         elif head[ev["impact"]["frame"]].score < cfg.min_head_match:
             m.flag(LOW, f"the head at impact is a poor match for address ({head[ev['impact']['frame']].score:.2f})")
 
+    pause = ev["top"].get("pause_s") if "top" in ev else None
+    if tempo.value is not None and pause:
+        tempo.value = tempo.value_range = None
+        tempo.reasons.clear()  # they were about the value just dropped
+        tempo.flag(UNAVAILABLE, f"the hands pause for {pause:.2f} s at the top, so the ratio depends on whether "
+                                "the pause counts as backswing")
+
     if a is not None:
         _check_width(shoulder, "shoulder", a.shoulder_width, ev, "top", cfg)
         _check_width(hip, "hip", a.hip_width, ev, "top", cfg)
