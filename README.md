@@ -1,7 +1,8 @@
-# Golf Swing Analyzer: phase 1
+# Golf Swing Analyzer: phases 1 and 2
 
-Tracks the golfer in a down-the-line swing video, draws the skeleton on it, and
-saves the raw and cleaned landmarks. It does no measurement or feedback.
+Phase 1 tracks the golfer in a down-the-line swing video, draws the skeleton on
+it, and saves the raw and cleaned landmarks. Phase 2 finds the frames of address,
+top of backswing and impact. There are no swing metrics or feedback yet.
 
 ## Setup
 
@@ -55,6 +56,37 @@ What it cannot fix:
 - **Hidden hands.** Positions stay guesses, just smoother ones. Trust drops only
   as far as the model's own visibility does.
 - **Lag in the raw tracking.** Hands still trail the blur in the downswing.
+
+## Swing events
+
+    python detect_events.py --video myswing.mp4   # after main.py on the same video
+
+Reads the cleaned landmarks and quality file and writes `<name>_events.json`,
+`<name>_events_overlay.mp4` (a banner on each event frame, a timeline along the
+bottom) and `<name>_events.jpg` (the event frames side by side). Thresholds are in
+`EventConfig` in `events.py`.
+
+- **Address**: the last frame before the shoulders, hips and well-tracked hands
+  start speeding up.
+- **Top**: the highest hand position before the fastest part of the downswing,
+  checked against the largest shoulder turn.
+- **Impact**: after the hand-speed peak, when the hands are back nearest their
+  address position and the lead wrist is lowest, checked against the shoulders
+  returning to their address angle.
+
+`confidence` is a heuristic score, not a probability. `frame_range` gives the
+frames that are about as plausible. An event that cannot be found has frame null.
+
+Limits:
+
+- **Address is the least certain.** The club is not tracked, so its first movement
+  is only seen once the body follows. Leave at least half a second of stillness
+  at the start of the clip.
+- **Impact falls between frames.** At 60 fps the ball can leave up to 17 ms after
+  the reported frame.
+- **One swing per clip.** With a full-speed practice swing in the clip, the one
+  with the fastest hands is used.
+- **Slowed-down exports will fail**, because the time limits assume real time.
 
 ## Limits of single-camera tracking
 
