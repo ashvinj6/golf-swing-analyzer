@@ -1,8 +1,9 @@
-# Golf Swing Analyzer: phases 1 and 2
+# Golf Swing Analyzer: phases 1 to 3
 
 Phase 1 tracks the golfer in a down-the-line swing video, draws the skeleton on
 it, and saves the raw and cleaned landmarks. Phase 2 finds the frames of address,
-top of backswing and impact. There are no swing metrics or feedback yet.
+top of backswing and impact. Phase 3 measures the swing at those frames. There is
+no coaching feedback yet.
 
 ## Setup
 
@@ -87,6 +88,28 @@ Limits:
 - **One swing per clip.** With a full-speed practice swing in the clip, the one
   with the fastest hands is used.
 - **Slowed-down exports will fail**, because the time limits assume real time.
+
+## Metrics
+
+    python measure_swing.py --video myswing.mp4   # after detect_events.py
+
+Writes `<name>_metrics.json` and `<name>_metrics.jpg` (event frames with the angles
+drawn on, and an inset of the model's shoulders and hips from above). Angle
+conventions are at the top of `metrics.py`; normal ranges are in `MetricConfig`.
+
+Each metric has a `status`: `ok`, `low_confidence` (rests on an uncertain event or
+landmark), `implausible` (probably a measurement error) or `unavailable`, with
+`reasons`. `value_range` shows how far the value moves if the event frames are off;
+it does not include error in the pose itself.
+
+- **Tempo and spine tilt** need no depth guess and are the most dependable.
+- **Shoulder turn, hip turn and X-factor** use the model's depth guess. On both test
+  clips shoulder turn reads high (111 and 128 degrees), partly because the model has
+  the shoulders about 20 degrees open at address. No correction is applied.
+- **Separation at impact is not usable yet.** On both test clips the model has the
+  hips still turned about 20 degrees away from the target at impact.
+- **Spine change at impact** moves several degrees within a few frames, so it is
+  sensitive to the exact impact frame.
 
 ## Limits of single-camera tracking
 
