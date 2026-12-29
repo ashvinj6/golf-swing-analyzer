@@ -103,6 +103,12 @@ landmark), `implausible` (probably a measurement error) or `unavailable`, with
 it does not include error in the pose itself.
 
 - **Tempo and spine tilt** need no depth guess and are the most dependable.
+- **Movement** (hips towards the ball, head towards the ball, head rise) is a
+  percentage of torso length, corrected for camera drift using the ground by the
+  feet (`camera.py`). The head is matched by its picture (`head.py`) because the face
+  landmarks slide off the face near impact. The hips have no such check: compared
+  with the outline of the body they may read 3 to 4% too far towards the ball.
+  Movement towards the target cannot be seen from this angle.
 - **Shoulder turn, hip turn and X-factor** use the model's depth guess. On both test
   clips shoulder turn reads high (111 and 128 degrees), partly because the model has
   the shoulders about 20 degrees open at address. No correction is applied.

@@ -12,17 +12,22 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from camera import Shift, camera_shift
 from export import load_landmarks
-from metrics import HIPS, SHOULDERS, Angles, MetricConfig, measure
+from head import HeadMatch, follow_head
+from metrics import HIPS, SHOULDERS, Angles, MetricConfig, angles, measure
 from video_io import VideoReader
 
 NOTES = [
     "Turn, X-factor and separation use the model's guess at depth from one camera. Use them to compare "
     "one golfer's swings filmed the same way, not as absolute degrees.",
     "value_range covers uncertainty in the event frames only, not error in the pose itself.",
+    "Movement is corrected for camera drift. Hip movement rests on a landmark that a different "
+    "tracking mode placed about 4% of torso length away on the first test clip, so treat smaller values as none.",
     "Spine tilt assumes the camera was level and looking down the target line.",
 ]
 SHOULDER_COLOR, HIP_COLOR, SPINE_COLOR, REFERENCE_COLOR = (0, 200, 255), (255, 120, 255), (80, 255, 80), (190, 190, 190)
+HEAD_COLOR = (255, 200, 60)
 
 
 def main() -> None:
@@ -44,47 +49,75 @@ def main() -> None:
             raise SystemExit("Events and landmarks are from different runs. Run detect_events.py again.")
 
     cfg = MetricConfig()
-    metrics, angles = measure(poses, events, meta["width"], meta["height"], cfg)
+    images, camera, head = load_frames(args.video, poses, events, meta)
+    metrics, a = measure(poses, events, meta["width"], meta["height"], cfg, camera, head)
     out_path = Path(f"{base}_metrics.json")
     out_path.write_text(json.dumps({"source": meta["source"], "notes": NOTES, "config": asdict(cfg),
+                                    "camera_drift_px": drift_at(events, camera),
                                     "metrics": [asdict(m) for m in metrics]}, indent=2, allow_nan=False))
 
     print(f"{meta['source']}\n")
     for m in metrics:
         if m.value is None:
-            print(f"{m.name:<20} {'-':>7}  {m.status.upper()}")
+            print(f"{m.name:<24} {'-':>7}  {m.status.upper()}")
         else:
-            unit = "deg" if m.unit == "deg" else ": 1"
+            unit = ": 1" if m.unit == "ratio" else m.unit
             low, high = m.value_range
             where = ", ".join(f"{k} {v['frame']}" for k, v in m.measured_at.items())
-            print(f"{m.name:<20} {m.value:7.1f} {unit}  ({low:.1f} to {high:.1f})  {m.status.upper():<14} {where}")
+            print(f"{m.name:<24} {m.value:7.1f} {unit:<7} ({low:.1f} to {high:.1f})  {m.status.upper():<14} {where}")
         for r in m.reasons:
-            print(f"{'':20}   - {r}")
+            print(f"{'':24}   - {r}")
     print()
     for n in NOTES:
         print(f"* {n}")
     print(f"\nmetrics: {out_path}")
-    if not args.no_frames and angles is not None:
+    if not args.no_frames and a is not None:
         frames_path = Path(f"{base}_metrics.jpg")
-        write_key_frames(args.video, frames_path, poses, events, angles)
+        write_key_frames(frames_path, images, poses, events, a, camera)
         print(f"frames:  {frames_path}")
 
 
-def write_key_frames(video: Path, path: Path, poses, events: list[dict], angles: Angles) -> None:
-    wanted = {e["frame"]: e["name"] for e in events if e["frame"] is not None and poses[e["frame"]].detected}
-    address = next(e["frame"] for e in events if e["name"] == "address")
-    images = []
+def load_frames(video: Path, poses, events: list[dict], meta: dict) -> tuple[
+        dict[int, np.ndarray], dict[int, Shift], dict[int, HeadMatch]]:
+    """The event frames, plus the camera drift and head position at every plausible
+    address and impact frame."""
+    ev = {e["name"]: e for e in events if e["frame"] is not None}
+    a = angles(poses, ev, meta["width"], meta["height"])
+    if a is None:
+        return {}, {}, {}
+    drift_frames = {i for n in ("address", "impact") if n in ev
+                    for i in range(ev[n]["frame_range"][0], ev[n]["frame_range"][1] + 1)}
+    wanted = drift_frames | {e["frame"] for e in ev.values()}
+    images = {}
     reader = VideoReader(video)
     for frame in reader:
         if frame.index in wanted:
-            images.append(_annotate(frame.image, poses[frame.index], frame.index, wanted[frame.index], address, angles))
+            images[frame.index] = frame.image
         if frame.index >= max(wanted):
             break
     reader.close()
+    if set(images) != wanted:
+        raise SystemExit("The video is shorter than the landmark file. Is it the same video?")
+    address = ev["address"]["frame"]
+    camera = camera_shift(images, poses, address, a.torso_px)
+    return images, camera, follow_head(images, address, a.head_xy[address], a.torso_px, a.ball_side, camera)
+
+
+def drift_at(events: list[dict], camera: dict[int, Shift]) -> dict:
+    return {e["name"]: {"x": round(float(s.xy[0]), 1), "y": round(float(s.xy[1]), 1), "ground_points": s.points}
+            for e in events if (s := camera.get(e["frame"]))}
+
+
+def write_key_frames(path: Path, frames: dict[int, np.ndarray], poses, events: list[dict], a: Angles,
+                     camera: dict[int, Shift]) -> None:
+    wanted = {e["frame"]: e["name"] for e in events if e["frame"] is not None and poses[e["frame"]].detected}
+    address = next(e["frame"] for e in events if e["name"] == "address")
+    images = [_annotate(frames[i], poses[i], i, wanted[i], address, a, camera[i]) for i in sorted(wanted)]
     cv2.imwrite(str(path), np.hstack(images))
 
 
-def _annotate(image: np.ndarray, pose, i: int, name: str, address: int, a: Angles) -> np.ndarray:
+def _annotate(image: np.ndarray, pose, i: int, name: str, address: int, a: Angles,
+              drift: Shift) -> np.ndarray:
     h, w = image.shape[:2]
     unit = max(1, round(min(h, w) / 540))
     points = pose.image[:, :2] * [w, h]
@@ -107,12 +140,26 @@ def _annotate(image: np.ndarray, pose, i: int, name: str, address: int, a: Angle
     line(*shoulders, SHOULDER_COLOR)
     line(*hips, HIP_COLOR)
 
+    # Where the hips and head were at address, moved along with the camera (hollow),
+    # against where they are now (filled).
+    for xy, color in ((a.hip_xy, HIP_COLOR), (a.head_xy, HEAD_COLOR)):
+        then, now = (tuple(np.round(p).astype(int).tolist()) for p in (xy[address] + drift.xy, xy[i]))
+        if i != address:
+            cv2.line(image, then, now, color, 2 * unit, cv2.LINE_AA)
+            cv2.circle(image, then, 7 * unit, color, 2 * unit, cv2.LINE_AA)
+        cv2.circle(image, now, 5 * unit, color, -1, cv2.LINE_AA)
+
     shoulder, hip = (float(s[i] - s[address]) for s in (a.shoulder_turn, a.hip_turn))
     rows = [(f"{name.upper()}  frame {i}", (255, 255, 255)),
             (f"spine {a.spine_2d[i]:.0f}" + ("" if i == address else f" ({a.spine_2d[i] - a.spine_2d[address]:+.0f})"), SPINE_COLOR)]
     if i != address:
         rows += [(f"shoulders {shoulder:+.0f}", SHOULDER_COLOR), (f"hips {hip:+.0f}", HIP_COLOR),
                  (f"separation {shoulder - hip:+.0f}", (255, 255, 255))]
+    if name == "impact":
+        moved = [(xy[i] - xy[address] - drift.xy) / a.torso_px * 100 for xy in (a.hip_xy, a.head_xy)]
+        rows += [(f"hips to ball {a.ball_side * moved[0][0]:+.0f}%", HIP_COLOR),
+                 (f"head to ball {a.ball_side * moved[1][0]:+.0f}%", HEAD_COLOR),
+                 (f"head up {-moved[1][1]:+.0f}%", HEAD_COLOR)]
     cv2.rectangle(image, (0, 0), (330 * unit, (16 + 32 * len(rows)) * unit), (30, 30, 30), -1)
     for k, (text, color) in enumerate(rows):
         cv2.putText(image, text, (10 * unit, (32 + 32 * k) * unit), cv2.FONT_HERSHEY_SIMPLEX, 0.85 * unit, color,
