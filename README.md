@@ -13,6 +13,15 @@ gives tips from those measurements, by fixed rules.
 
 ## Run
 
+    .venv/bin/python analyze.py --video myswing.mp4
+
+Runs all four phases and prints the event frames and tips. `--view` opens the event
+overlay afterwards, `--verbose` shows what each phase prints, and `--reuse-tracking`
+skips the slow tracking phase if this video has already been through it. The phases
+can also be run one at a time, as below.
+
+## Tracking
+
     source .venv/bin/activate
     python main.py --video myswing.mp4          # add --view to open the viewer after
     python viewer.py output/myswing_overlay.mp4 # step through frame by frame
