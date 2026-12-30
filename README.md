@@ -1,9 +1,10 @@
-# Golf Swing Analyzer: phases 1 to 4
+# Golf Swing Analyzer: phases 1 to 4 and 6
 
 Phase 1 tracks the golfer in a down-the-line swing video, draws the skeleton on
 it, and saves the raw and cleaned landmarks. Phase 2 finds the frames of address,
 top of backswing and impact. Phase 3 measures the swing at those frames. Phase 4
 gives tips from those measurements, by fixed rules.
+Phase 6 colors the skeleton by what was measured.
 
 ## Setup
 
@@ -15,7 +16,8 @@ gives tips from those measurements, by fixed rules.
 
     .venv/bin/python analyze.py --video myswing.mp4
 
-Runs all four phases and prints the event frames and tips. `--view` opens the event
+Runs phases 1 to 4 and 6, and prints the event frames and tips, all offline.
+`--view` opens the event
 overlay afterwards, `--verbose` shows what each phase prints, and `--reuse-tracking`
 skips the slow tracking phase if this video has already been through it. The phases
 can also be run one at a time, as below.
@@ -144,6 +146,34 @@ belongs to one metric and fires past one threshold in `CoachingConfig`.
   left out too, as it is only good for comparing your own swings.
 
 The thresholds are rough working values, not published standards.
+
+## Colored skeleton
+
+    python color_swing.py --video myswing.mp4   # after measure_swing.py
+
+Writes `<name>_colored.jpg` (address, top and impact) and `<name>_colored_overlay.mp4`,
+the whole swing at half speed. No AI is used.
+
+- **Green:** nothing flagged. This is the resting color of the whole skeleton, so it also
+  covers parts that were not measured, not certain, or not judged at that moment. The
+  printed report still tells those apart. **Red:** a phase 4 rule fires firmly.
+- **Orange:** the value is past a fault threshold, but not certain enough for red (phase 4
+  would hedge the tip). Low confidence alone is never orange.
+- In the video each verdict lights up at the moment it was judged, holds briefly, then fades
+  back to green. The label shows only the most important one. `Style` in
+  `color_swing.py` holds the looks: speed, hold times, brightness, line widths and glow.
+- Clips under 40 fps are slowed less than half, so they do not look choppy.
+- Spine: forward bend at address, and its change at impact. Head and hips: movement by
+  impact. Tempo is text only, under the stills. Nothing is judged at the top, as no trusted metric is
+  measured there.
+- Shoulder turn, hip turn, X-factor and separation never color anything.
+- Thresholds are those in `MetricConfig` and `CoachingConfig`.
+
+**Expect orange and green at impact, rarely red.** Impact is usually found with
+confidence below 0.5, which makes every metric that depends on it `low_confidence`.
+
+Acceptance: on `IMG_3639` and `IMG_0213` the spine is green at address and orange at
+impact, since standing up is likely there but impact confidence is low.
 
 ## Limits of single-camera tracking
 

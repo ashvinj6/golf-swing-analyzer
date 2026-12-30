@@ -16,7 +16,8 @@ STEPS = [
     ("main.py", "Tracking the body (the slow part)"),
     ("detect_events.py", "Finding address, top and impact"),
     ("measure_swing.py", "Measuring the swing"),
-    ("coach_swing.py", "Choosing tips"),
+    ("color_swing.py", "Coloring the skeleton"),
+    ("coach_swing.py", "Choosing tips"),  # last, because its report is the one printed
 ]
 
 
@@ -45,7 +46,7 @@ def main() -> None:
     if not args.verbose:  # otherwise already shown
         print(report.strip())
     # Only files from this run: older ones may remain if a phase had nothing to draw.
-    pictures = [Path(f"{base}{end}") for end in ("_events_overlay.mp4", "_metrics.jpg")]
+    pictures = [Path(f"{base}{end}") for end in ("_events_overlay.mp4", "_metrics.jpg", "_colored.jpg", "_colored_overlay.mp4")]
     for path in pictures:
         if path.is_file() and path.stat().st_mtime >= started - 1:
             print(f"look at:  {path}")
