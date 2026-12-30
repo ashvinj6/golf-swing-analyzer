@@ -81,7 +81,7 @@ bottom) and `<name>_events.jpg` (the event frames side by side). Thresholds are 
 - **Top**: the highest hand position before the fastest part of the downswing,
   checked against the largest shoulder turn. If the hands pause there for more than
   0.2 s, it is the end of the pause, and `pause_s` gives its length.
-- **Impact**: after the hand-speed peak, when the hands are back nearest their
+- **Impact**: after the hands are dropping fastest, when they are back nearest their
   address position and the lead wrist is lowest, checked against the shoulders
   returning to their address angle.
 

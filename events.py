@@ -64,7 +64,7 @@ class EventConfig:
     pause_end_margin_s: float = 0.035
 
     # --- Impact ---
-    # Search this long after the hand-speed peak, s. Slow downswings need up to 0.25.
+    # Search this long after the hands are dropping fastest, s. Slow downswings need up to 0.25.
     impact_search_s: float = 0.3
     # Hands further than this from their address position at the closest point,
     # torso lengths, halve the confidence.
@@ -258,7 +258,9 @@ def _find_impact(e: Event, s: Signals, top: int, address: int | None, cfg: Event
         e.notes.append("needs address for the hand reference position")
         return
     end = int(np.searchsorted(s.t, s.t[top] + cfg.max_downswing_s))
-    peak = top + int(np.argmax(s.speed[top:end]))
+    # The fastest drop, not the fastest movement: hands can be quicker still on the way
+    # up after impact, which would start the search too late.
+    peak = top + int(np.argmax(s.drop_speed[top:end]))
     stop = int(np.searchsorted(s.t, s.t[peak] + cfg.impact_search_s, side="right"))
     if s.t[-1] < s.t[peak] + cfg.impact_search_s / 2:
         e.notes.append("clip ends too soon after the downswing")
@@ -290,7 +292,7 @@ def _find_impact(e: Event, s: Signals, top: int, address: int | None, cfg: Event
     at = (s.t[returned] * w_return + s.t[lowest] * w_low) / (w_return + w_low)
     e.frame = int(np.argmin(np.abs(s.t - at)))
     e.cues = {"hands_back_at_address": returned, f"lead_{('left', 'right')[lead]}_wrist_lowest": lowest,
-              "shoulders_back_at_address_angle": square, "hand_speed_peak": peak}
+              "shoulders_back_at_address_angle": square, "hands_drop_fastest": peak}
     # Even with every cue agreeing, impact falls between two frames.
     e.frame_range = (max(min(returned, lowest, e.frame - 1), 0),
                      min(max(returned, lowest, square, e.frame + 1), len(s.t) - 1))
