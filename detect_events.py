@@ -12,6 +12,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from ball import BallConfig, BallResult, confirm_impact, find_impact
 from events import Event, EventConfig, detect_events
 from export import load_landmarks, load_quality
 from video_io import VideoReader, VideoWriter, draw_overlay
@@ -23,6 +24,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Detect swing events in a clip already processed by main.py.")
     p.add_argument("--video", type=Path, required=True, help="the same video given to main.py")
     p.add_argument("--output", type=Path, default=Path(__file__).parent / "output", help="folder main.py wrote to")
+    p.add_argument("--no-ball", action="store_true", help="find impact from the body alone")
     p.add_argument("--no-overlay", action="store_true", help="only write the events file")
     args = p.parse_args()
 
@@ -39,9 +41,14 @@ def main() -> None:
 
     cfg = EventConfig()
     events = detect_events(poses, trust, meta["width"], meta["height"], cfg)
+    ball_cfg, ball = BallConfig(), BallResult(why_not="switched off")
+    if not args.no_ball:
+        ball = find_impact(args.video, poses, events, meta["width"], meta["height"], ball_cfg)
+        confirm_impact(events[2], ball, poses, ball_cfg)
     events_path = Path(f"{base}_events.json")
     events_path.write_text(json.dumps(
-        {"source": meta["source"], "config": asdict(cfg), "events": [asdict(e) for e in events]}, indent=2))
+        {"source": meta["source"], "config": asdict(cfg), "events": [asdict(e) for e in events],
+         "ball": {"config": asdict(ball_cfg), **asdict(ball)}}, indent=2))
 
     for e in events:
         if e.frame is None:

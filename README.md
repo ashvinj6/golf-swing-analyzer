@@ -1,10 +1,10 @@
-# Golf Swing Analyzer: phases 1 to 4 and 6
+# Golf Swing Analyzer: phases 1 to 4, 6 and 7
 
 Phase 1 tracks the golfer in a down-the-line swing video, draws the skeleton on
 it, and saves the raw and cleaned landmarks. Phase 2 finds the frames of address,
 top of backswing and impact. Phase 3 measures the swing at those frames. Phase 4
 gives tips from those measurements, by fixed rules.
-Phase 6 colors the skeleton by what was measured.
+Phase 6 colors the skeleton by what was measured. Phase 7 confirms impact from the ball.
 
 ## Setup
 
@@ -16,7 +16,7 @@ Phase 6 colors the skeleton by what was measured.
 
     .venv/bin/python analyze.py --video myswing.mp4
 
-Runs phases 1 to 4 and 6, and prints the event frames and tips, all offline.
+Runs phases 1 to 4, 6 and 7, and prints the event frames and tips, all offline.
 `--view` opens the event
 overlay afterwards, `--verbose` shows what each phase prints, and `--reuse-tracking`
 skips the slow tracking phase if this video has already been through it. The phases
@@ -169,11 +169,25 @@ the whole swing at half speed. No AI is used.
 - Shoulder turn, hip turn, X-factor and separation never color anything.
 - Thresholds are those in `MetricConfig` and `CoachingConfig`.
 
-**Expect orange and green at impact, rarely red.** Impact is usually found with
-confidence below 0.5, which makes every metric that depends on it `low_confidence`.
+Red at impact needs impact itself to be certain, which in practice means the ball was found
+(see below). Without it, expect orange and green.
 
-Acceptance: on `IMG_3639` and `IMG_0213` the spine is green at address and orange at
-impact, since standing up is likely there but impact confidence is low.
+## Impact from the ball
+
+`detect_events.py` looks for the ball, unless given `--no-ball`. The ball is the one
+ball-sized thing on the ground in front of the golfer that is there before impact and gone
+after it. Balls in a basket or lying on the mat stay put, so they are never candidates.
+
+- Impact is the last frame with the ball still on its spot; it leaves before the next one.
+- If that is within 0.06 s of the estimate from the body, impact moves to it and its
+  confidence becomes 0.9. That number is a chosen setting, not a measured success rate.
+- If they disagree, or no single ball is found, impact is left exactly as the body gave it.
+  The reason is in the notes in `<name>_events.json`.
+- It needs at least about 0.2 s of video after impact and a ball that contrasts with the ground.
+- A certain impact does not make everything certain: a metric can still be hedged for another
+  reason, such as an uncertain address or the 3D estimate disagreeing.
+
+Settings are in `BallConfig` in `ball.py`.
 
 ## Limits of single-camera tracking
 
