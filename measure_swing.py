@@ -12,11 +12,13 @@ from pathlib import Path
 import cv2
 import numpy as np
 
+from body_faults import BodyConfig, finish_frame, follow, measure_body
 from camera import Shift, camera_shift
 from export import load_landmarks
 from head import HeadMatch, follow_head
 from metrics import HIPS, SHOULDERS, Angles, MetricConfig, angles, measure
 from video_io import VideoReader
+from view import IN_WORDS, find_view, gate
 
 NOTES = [
     "Turn, X-factor and separation use the model's guess at depth from one camera. Use them to compare "
@@ -25,6 +27,8 @@ NOTES = [
     "Movement is corrected for camera drift. Hip movement rests on a landmark that a different "
     "tracking mode placed about 4% of torso length away on the first test clip, so treat smaller values as none.",
     "Spine tilt assumes the camera was level and looking down the target line.",
+    "Stance width and sway are only measured from face-on, and forward bend, knee flex and movement towards the "
+    "ball only from down the line. Their ranges are rough until checked on more swings.",
 ]
 SHOULDER_COLOR, HIP_COLOR, SPINE_COLOR, REFERENCE_COLOR = (0, 200, 255), (255, 120, 255), (80, 255, 80), (190, 190, 190)
 HEAD_COLOR = (255, 200, 60)
@@ -51,12 +55,21 @@ def main() -> None:
     cfg = MetricConfig()
     images, camera, head = load_frames(args.video, poses, events, meta)
     metrics, a = measure(poses, events, meta["width"], meta["height"], cfg, camera, head)
+    view = find_view(poses, next((e for e in events if e["name"] == "address"), None), meta["width"], meta["height"])
+    gate(metrics, view)
+    body_cfg = BodyConfig()
+    track = follow(args.video, poses, events, meta["width"], meta["height"], body_cfg)
+    metrics += measure_body(poses, events, track, view, body_cfg)
+    finish = finish_frame(poses, events, body_cfg)
     out_path = Path(f"{base}_metrics.json")
     out_path.write_text(json.dumps({"source": meta["source"], "notes": NOTES, "config": asdict(cfg),
+                                    "body_config": asdict(body_cfg), "view": asdict(view),
+                                    "finish": None if finish is None else
+                                    {"frame": finish, "timestamp_ms": poses[finish].timestamp_ms},
                                     "camera_drift_px": drift_at(events, camera),
                                     "metrics": [asdict(m) for m in metrics]}, indent=2, allow_nan=False))
 
-    print(f"{meta['source']}\n")
+    print(f"{meta['source']}\ncamera view: {IN_WORDS[view.name]}\n")
     for m in metrics:
         if m.value is None:
             print(f"{m.name:<24} {'-':>7}  {m.status.upper()}")

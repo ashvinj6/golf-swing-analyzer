@@ -1,10 +1,11 @@
-# Golf Swing Analyzer: phases 1 to 4, 6 and 7
+# Golf Swing Analyzer: phases 1 to 4 and 6 to 8
 
 Phase 1 tracks the golfer in a down-the-line swing video, draws the skeleton on
 it, and saves the raw and cleaned landmarks. Phase 2 finds the frames of address,
 top of backswing and impact. Phase 3 measures the swing at those frames. Phase 4
 gives tips from those measurements, by fixed rules.
 Phase 6 colors the skeleton by what was measured. Phase 7 confirms impact from the ball.
+Phase 8 adds knee flex, head height, balance, stance width and sway.
 
 ## Setup
 
@@ -16,7 +17,7 @@ Phase 6 colors the skeleton by what was measured. Phase 7 confirms impact from t
 
     .venv/bin/python analyze.py --video myswing.mp4
 
-Runs phases 1 to 4, 6 and 7, and prints the event frames and tips, all offline.
+Runs phases 1 to 4 and 6 to 8, and prints the event frames and tips, all offline.
 `--view` opens the event
 overlay afterwards, `--verbose` shows what each phase prints, and `--reuse-tracking`
 skips the slow tracking phase if this video has already been through it. The phases
@@ -151,7 +152,7 @@ The thresholds are rough working values, not published standards.
 
     python color_swing.py --video myswing.mp4   # after measure_swing.py
 
-Writes `<name>_colored.jpg` (address, top and impact) and `<name>_colored_overlay.mp4`,
+Writes `<name>_colored.jpg` (address, top, impact and finish) and `<name>_colored_overlay.mp4`,
 the whole swing at half speed. No AI is used.
 
 - **Green:** nothing flagged. This is the resting color of the whole skeleton, so it also
@@ -164,8 +165,9 @@ the whole swing at half speed. No AI is used.
   `color_swing.py` holds the looks: speed, hold times, brightness, line widths and glow.
 - Clips under 40 fps are slowed less than half, so they do not look choppy.
 - Spine: forward bend at address, and its change at impact. Head and hips: movement by
-  impact. Tempo is text only, under the stills. Nothing is judged at the top, as no trusted metric is
-  measured there.
+  impact. Legs: knee flex or stance width at address. At the finish, the head shows its
+  height over the whole swing and the hips show balance. Sway shows at the top, from
+  face-on only. Tempo is text only, under the stills.
 - Shoulder turn, hip turn, X-factor and separation never color anything.
 - Thresholds are those in `MetricConfig` and `CoachingConfig`.
 
@@ -188,6 +190,28 @@ after it. Balls in a basket or lying on the mat stay put, so they are never cand
   reason, such as an uncertain address or the 3D estimate disagreeing.
 
 Settings are in `BallConfig` in `ball.py`.
+
+## Body faults and camera view
+
+`measure_swing.py` also measures these, in `body_faults.py`:
+
+| Metric | What it is | Camera |
+|---|---|---|
+| `knee_flex_address` | hip-knee-ankle angle, 180 is straight | down the line |
+| `head_lift_swing`, `head_dip_swing` | highest and lowest the head gets before impact | any |
+| `finish_drift` | how far the hips or lead foot wander from 0.5 to 1.0 s after impact | any |
+| `stance_width_address` | ankle to ankle, % of shoulder width | face-on |
+| `hip_sway_top`, `head_sway_top` | movement away from the target by the top | face-on |
+
+- `view.py` decides the camera view at address from how wide the shoulders and hips look.
+  A metric the camera cannot see is `unavailable`, with the reason, and never colored.
+- From face-on, forward bend and movement towards the ball are held back for the same reason.
+- Some head dip in the downswing is normal: a skilled golfer measured 12 to 14%.
+- Leaning straight towards or away from the camera at the finish does not show.
+- Film at least a second after impact, or the finish is hedged or skipped.
+- **The thresholds are rough.** They were set from seven swings by five golfers. A value just
+  past one is only ever "likely"; it must be past by a further margin (`..._clear` in
+  `CoachingConfig`) to be red.
 
 ## Limits of single-camera tracking
 

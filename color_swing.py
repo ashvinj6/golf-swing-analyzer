@@ -24,6 +24,7 @@ from measure_swing import load_frames
 from metrics import HIPS, OK, SHOULDERS, Angles, MetricConfig, measure
 from pose import LANDMARK_NAMES
 from video_io import CONNECTIONS, VideoReader, VideoWriter
+from view import visible_from
 
 GOOD, FAULT, LIKELY, NEUTRAL = "good", "fault", "likely", "neutral"
 GREEN = (120, 214, 82)  # BGR
@@ -42,8 +43,8 @@ class Style:
     speed: float = 0.5
     min_fps: float = 20
     # Seconds of real time a verdict stays lit before and after its event, then fades.
-    lead_s: dict = field(default_factory=lambda: {"address": 0.4, "top": 0.0, "impact": 0.0})
-    hold_s: dict = field(default_factory=lambda: {"address": 0.3, "top": 0.0, "impact": 0.6})
+    lead_s: dict = field(default_factory=lambda: {"address": 0.4, "top": 0.0, "impact": 0.0, "finish": 0.0})
+    hold_s: dict = field(default_factory=lambda: {"address": 0.3, "top": 0.15, "impact": 0.6, "finish": 0.8})
     fade_s: float = 0.15
     brightness: float = 0.64     # of the background
     saturation: float = 0.55
@@ -59,20 +60,30 @@ class Style:
 # judged at that moment and stays gray. Shoulder turn, hip turn, X-factor and separation
 # must never be added: their depth is a guess.
 PARTS = {
-    "address": {"spine": ["spine_tilt_address"]},
-    "top": {},
+    "address": {"spine": ["spine_tilt_address"], "legs": ["knee_flex_address", "stance_width_address"]},
+    "top": {"head": ["head_sway_top"], "hips": ["hip_sway_top"]},
     "impact": {"spine": ["spine_change_impact"],
                "head": ["head_toward_ball_impact", "head_rise_impact"],
                "hips": ["hip_toward_ball_impact"]},
+    # Head height is judged over the whole swing, so it is shown once the swing is over.
+    "finish": {"head": ["head_lift_swing", "head_dip_swing"], "hips": ["finish_drift"]},
 }
+BODY = ("spine", "head", "hips", "legs")
 WORDS = {"setup_upright": "too upright", "setup_bent": "bent far over", "standing_up": "standing up",
          "hips_to_ball": "moving to the ball", "head_back": "moving back", "head_forward": "moving to the ball",
          "head_drops": "dropping", "head_lifts": "lifting", "tempo_quick": "quick backswing",
-         "tempo_slow": "slow backswing"}
+         "tempo_slow": "slow backswing",
+         "knees_straight": "knees too straight", "knees_bent": "knees bent far", "head_lifts_swing": "rose in the swing",
+         "head_dips_swing": "dipped in the swing", "off_balance": "off balance", "stance_too_narrow": "narrow stance",
+         "stance_too_wide": "wide stance", "hips_sway": "swaying", "head_sways": "swaying"}
+# What "good" means where the part's name does not make it clear.
+GOOD_WORDS = {"head_lift_swing": "steady in the swing", "head_dip_swing": "steady in the swing", "finish_drift": "balanced"}
 EARS = [LANDMARK_NAMES.index("left_ear"), LANDMARK_NAMES.index("right_ear")]
 # Left out for a cleaner figure: the face (a ring instead), the fingers, the heels, and the
 # sides of the torso (the spine instead).
 HIDDEN = {*range(11), *range(17, 23), *(LANDMARK_NAMES.index(f"{s}_heel") for s in ("left", "right"))}
+LEG_BONES = [(LANDMARK_NAMES.index(f"{s}_{p}"), LANDMARK_NAMES.index(f"{s}_{q}"))
+             for s in ("left", "right") for p, q in (("hip", "knee"), ("knee", "ankle"))]
 BONES = [(i, j) for i, j in CONNECTIONS if not HIDDEN & {i, j} and not (i in SHOULDERS and j in HIPS)]
 JOINTS = sorted({i for bone in BONES for i in bone})
 
@@ -100,7 +111,7 @@ def judge(m: dict | None) -> Verdict:
     steady = not any(coach([{**m, "value": v}]).tips for v in m["value_range"])
     normal = low <= m["value"] <= high
     if m["status"] == OK and steady and normal:
-        return Verdict(GOOD, "good")
+        return Verdict(GOOD, GOOD_WORDS.get(m["name"], "good"))
     return Verdict(NEUTRAL, "looks ok, unsure" if normal else "unsure")
 
 
@@ -132,19 +143,26 @@ def main() -> None:
             raise SystemExit(f"Missing {path}. Run analyze.py on this video first.")
     meta, poses = load_landmarks(paths["clean_landmarks"])
     events = json.loads(paths["events"].read_text())["events"]
-    metrics = {m["name"]: m for m in json.loads(paths["metrics"].read_text())["metrics"]}
+    measured = json.loads(paths["metrics"].read_text())
+    metrics = {m["name"]: m for m in measured["metrics"]}
+    if "view" not in measured:
+        raise SystemExit("The saved measurements are from an older version. Run analyze.py again.")
+    view = measured["view"]["name"]
     found = {e["name"]: e["frame"] for e in events if e["frame"] is not None}
     if any(i >= len(poses) for i in found.values()) or any(
             at["frame"] != found.get(n) for m in metrics.values() for n, at in m["measured_at"].items()):
         raise SystemExit("The saved results are from different runs. Run analyze.py again.")
+
+    if measured["finish"]:
+        found["finish"] = measured["finish"]["frame"]
 
     # Measured again only for the head position matched from the picture: the face
     # landmarks slide off the head near impact.
     _, camera, head = load_frames(args.video, poses, events, meta)
     _, a = measure(poses, events, meta["width"], meta["height"], MetricConfig(), camera, head)
 
-    verdicts = {name: {part: judge_part(PARTS[name].get(part, []), metrics) for part in ("spine", "head", "hips")}
-                for name in found}
+    verdicts = {name: {part: judge_part([n for n in PARTS[name].get(part, []) if visible_from(n, view)], metrics)
+                       for part in BODY} for name in found}
     tempo = tempo_text(metrics.get("tempo"))
     for name, parts in verdicts.items():
         print(f"{name:<8} frame {found[name]:<4} " +
@@ -154,7 +172,7 @@ def main() -> None:
     sheet_path, video_path = Path(f"{base}_colored.jpg"), Path(f"{base}_colored_overlay.mp4")
     stills = draw(args.video, None if args.no_overlay else video_path, poses, found, verdicts, tempo, a)
     if stills:
-        cv2.imwrite(str(sheet_path), three_up(stills, tempo.removesuffix(", unsure").removesuffix(": unsure")))
+        cv2.imwrite(str(sheet_path), side_by_side(stills, tempo.removesuffix(", unsure").removesuffix(": unsure")))
         print(f"colored: {sheet_path}")
     else:
         sheet_path.unlink(missing_ok=True)
@@ -224,6 +242,8 @@ def phase_at(i: int, found: dict[str, int], near: int = 2) -> str:
             return name
     if "address" in found and i < found["address"]:
         return "address"
+    if "finish" in found and i > found["finish"]:
+        return "finish"
     if "impact" in found and i > found["impact"]:
         return "follow-through"
     if "top" in found:
@@ -272,7 +292,7 @@ def _background(image: np.ndarray, style: Style) -> np.ndarray:
 
 def draw_body(image: np.ndarray, pose, head: np.ndarray, torso: float, parts: dict[str, Verdict],
               strength: float, style: Style) -> None:
-    """A green skeleton, with the spine, head and hips lit in their verdict's color.
+    """A green skeleton, with the spine, head, hips and legs lit in their verdict's color.
     The left and right colors of the phase 1 overlay are not used: red means a fault here."""
     h, w = image.shape[:2]
     points = pose.image[:, :2] * [w, h]
@@ -294,6 +314,10 @@ def draw_body(image: np.ndarray, pose, head: np.ndarray, torso: float, parts: di
     if np.linalg.norm(head - neck) > radius:
         shapes.append(("line", (neck, head - toward * radius), line, base, 0.0))
     parts_drawn = []
+    color, k = look("legs")
+    if k:
+        width = line + (style.lit_line * torso - line) * k
+        parts_drawn += [("line", (points[i], points[j]), width, color, k) for i, j in LEG_BONES]
     color, k = look("spine")
     width = line + (style.lit_line * torso - line) * k
     parts_drawn += [("line", (pelvis, neck), width, color, k), ("dot", (neck,), max(joint, width * 0.75), color, k)]
@@ -367,7 +391,7 @@ def _legend(image: np.ndarray, x: float, y: float, size: float, right: bool = Fa
         x = _text(image, text, x + dot * 2 + size * 0.45, y, size, (215, 212, 206)) + gap
 
 
-def three_up(stills: list[np.ndarray], tempo: str) -> np.ndarray:
+def side_by_side(stills: list[np.ndarray], tempo: str) -> np.ndarray:
     """The event frames side by side, with the tempo and legend in a strip underneath."""
     h, w = stills[0].shape[:2]
     gap, strip, back = round(0.012 * w), round(0.10 * w), (24, 22, 20)

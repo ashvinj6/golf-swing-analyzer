@@ -37,6 +37,33 @@ class CoachingConfig:
     head_rise_low: float = -10
     head_rise_high: float = 5
 
+    # --- Phase 8. Rough until calibrated on more swings, so a value just past one of these
+    # is only ever "likely": it must be past by the matching _clear amount to be firm. ---
+    # Angle at the knee at address, degrees. 180 is straight. Test swings read 148 to 162.
+    knee_bent: float = 140
+    knee_straight: float = 170
+    knee_clear: float = 5
+    # Highest and lowest the head gets before impact, % of torso length. A skilled golfer
+    # measured under 1 up and 12 to 14 down: some dip in the downswing is normal.
+    head_lift_swing_high: float = 8
+    head_lift_clear: float = 5
+    head_dip_swing_low: float = -20
+    head_dip_clear: float = 8
+    # Wander of the hips or lead foot while the finish should be held, % of torso length.
+    # Steady finishes on the test clips read 2 to 4.
+    finish_drift_high: float = 12
+    finish_drift_clear: float = 8
+    # Ankle to ankle at address, % of shoulder width. A skilled golfer measured 116 with
+    # an iron and 130 with a driver.
+    stance_narrow: float = 85
+    stance_wide: float = 190
+    stance_clear: float = 15
+    # Movement away from the target in the backswing, % of torso length.
+    hip_sway_high: float = 10
+    hip_sway_clear: float = 5
+    head_sway_high: float = 15
+    head_sway_clear: float = 8
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -48,6 +75,7 @@ class Rule:
     firm: str        # {value} and {size} (value without its sign) are filled in
     hedged: str
     practice: str
+    clear: str | None = None   # CoachingConfig field: how far past the threshold is certain
 
 
 STAY_DOWN = "Make slow swings with your backside touching a wall or chair, and keep it touching through impact."
@@ -96,6 +124,48 @@ RULES = [
          "Your head lifts by impact, by {size:.0f}% of your torso length.",
          "Your head may be lifting by impact: roughly {size:.0f}% of your torso length.",
          STILL_HEAD),
+    # Phase 8
+    Rule("knees_straight", "knee_flex_address", "above", "knee_straight", "setup",
+         "Your legs are very straight at address: {value:.0f} degrees at the knee, where 180 is fully straight.",
+         "Your legs may be a little straight at address: about {value:.0f} degrees at the knee, where 180 is fully "
+         "straight.",
+         "Unlock your knees until you feel your weight over the middle of your feet.", "knee_clear"),
+    Rule("knees_bent", "knee_flex_address", "below", "knee_bent", "setup",
+         "Your knees are bent a lot at address: {value:.0f} degrees, where 180 is fully straight.",
+         "Your knees may be bent a little far at address: about {value:.0f} degrees, where 180 is fully straight.",
+         "Straighten your legs, then only soften the knees. Get the rest of your bend from your hips.", "knee_clear"),
+    Rule("head_lifts_swing", "head_lift_swing", "above", "head_lift_swing_high", "posture",
+         "Your head rises during the swing, by up to {size:.0f}% of your torso length.",
+         "Your head seems to rise during the swing: by roughly {size:.0f}% of your torso length at most.",
+         STILL_HEAD, "head_lift_clear"),
+    Rule("head_dips_swing", "head_dip_swing", "below", "head_dip_swing_low", "posture",
+         "Your head dips a lot during the swing, by up to {size:.0f}% of your torso length.",
+         "Your head may be dipping more than usual during the swing: by roughly {size:.0f}% of your torso length "
+         "at most.",
+         STILL_HEAD, "head_dip_clear"),
+    Rule("off_balance", "finish_drift", "above", "finish_drift_high", "balance",
+         "You do not hold your finish: your hips or lead foot move by {size:.0f}% of your torso length.",
+         "Your finish may not be steady: your hips or lead foot seem to move by roughly {size:.0f}% of your torso "
+         "length.",
+         "Hold your finish on your lead foot for three seconds. If you cannot, swing slower until you can.",
+         "finish_drift_clear"),
+    Rule("stance_too_narrow", "stance_width_address", "below", "stance_narrow", "setup",
+         "Your stance is narrow: your ankles are {value:.0f}% of shoulder width apart.",
+         "Your stance may be a little narrow: your ankles are about {value:.0f}% of shoulder width apart.",
+         "Set your feet about as wide as your shoulders, a little wider for longer clubs.", "stance_clear"),
+    Rule("stance_too_wide", "stance_width_address", "above", "stance_wide", "setup",
+         "Your stance is wide: your ankles are {value:.0f}% of shoulder width apart.",
+         "Your stance may be a little wide: your ankles are about {value:.0f}% of shoulder width apart.",
+         "Bring your feet in until you can turn your hips freely to the top.", "stance_clear"),
+    Rule("hips_sway", "hip_sway_top", "above", "hip_sway_high", "sway",
+         "Your hips slide away from the target in the backswing, by {size:.0f}% of your torso length.",
+         "Your hips may be sliding away from the target in the backswing: roughly {size:.0f}% of your torso length.",
+         "Make slow backswings with your trail hip just inside a wall or chair, and turn without bumping it.",
+         "hip_sway_clear"),
+    Rule("head_sways", "head_sway_top", "above", "head_sway_high", "sway",
+         "Your head slides away from the target in the backswing, by {size:.0f}% of your torso length.",
+         "Your head may be sliding away from the target in the backswing: roughly {size:.0f}% of your torso length.",
+         "Make slow backswings while keeping your head in front of one spot on the background.", "head_sway_clear"),
 ]
 
 # Never coached on, even if a clip happens to give a normal-looking value.
@@ -161,6 +231,10 @@ def _apply(rule: Rule, m: dict, cfg: CoachingConfig) -> Tip | None:
     because = list(m["reasons"]) if m["status"] == LOW else []
     if not certain:
         because.append(f"the plausible range, {low:g} to {high:g}, reaches the threshold of {threshold:g}")
+    elif rule.clear:
+        margin = getattr(cfg, rule.clear)
+        if (threshold - high if rule.side == "below" else low - threshold) < margin:
+            because.append(f"less than {margin:g} past a threshold that is still a rough guess")
     hedged = bool(because)
     text = (rule.hedged if hedged else rule.firm).format(value=value, size=abs(value))
     return Tip(rule.id, rule.metric, rule.theme, hedged, text, rule.practice, value, m["unit"], threshold, because)

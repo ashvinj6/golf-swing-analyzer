@@ -102,7 +102,7 @@ def find_impact(video: Path, poses: list[FramePose], events: list[Event], width:
     # Large video is shrunk: the ball stays big enough and memory stays small.
     scale = min(1.0, 1080 / min(width, height))
     size = np.array([round(width * scale), round(height * scale)])
-    images = _read(video, sorted({top, *before, *after, *near}), scale, size)
+    images = read_frames(video, sorted({top, *before, *after, *near}), scale, size)
     if images is None:
         return BallResult(why_not="the video is shorter than the landmark file")
     a = angles(poses, ev, *size)
@@ -155,7 +155,7 @@ def confirm_impact(impact: Event, ball: BallResult, poses: list[FramePose], cfg:
     impact.confidence = max(impact.confidence, cfg.confidence)
 
 
-def _read(video: Path, wanted: list[int], scale: float, size: np.ndarray) -> dict[int, np.ndarray] | None:
+def read_frames(video: Path, wanted: list[int], scale: float, size: np.ndarray) -> dict[int, np.ndarray] | None:
     images, left = {}, set(wanted)
     reader = VideoReader(video)
     for frame in reader:
