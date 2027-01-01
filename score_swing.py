@@ -1,4 +1,6 @@
-"""Golf swing analyzer, phase 10: one score for the measured swing, by fixed rules.
+"""Golf swing analyzer, phase 10: a score for following one golfer's progress.
+
+Not for ranking different swings or golfers: see scoring.py.
 
     python score_swing.py --video myswing.mp4
 
@@ -12,12 +14,13 @@ from pathlib import Path
 
 from coaching import CoachingConfig
 from scoring import Score, ScoreConfig, score_swing
+from view import IN_WORDS
 
 TOP = 3  # faults shown in the breakdown; the file has all of them
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="Score a swing already processed by measure_swing.py.")
+    p = argparse.ArgumentParser(description="Progress score for a swing already processed by measure_swing.py.")
     p.add_argument("--video", type=Path, required=True, help="the same video given to main.py")
     p.add_argument("--output", type=Path, default=Path(__file__).parent / "output", help="folder with earlier results")
     args = p.parse_args()
@@ -40,20 +43,29 @@ def main() -> None:
 
 def report(s: Score) -> str:
     total = len(s.scored_on) + len(s.not_counted)
-    coverage = f"{len(s.scored_on)} of the {total} measurements this camera angle can show"
-    if s.score is None:
-        lines = textwrap.wrap(f"SWING SCORE: not enough measured to score. {s.why_not[0].upper()}{s.why_not[1:]}.", 92)
+    lines = ["PROGRESS SCORE: only for comparing your own swings over time"]
+
+    def add(text: str) -> None:
+        lines.extend(textwrap.wrap(text, 92, initial_indent="  ", subsequent_indent="  "))
+
+    if s.self_comparison_score is None:
+        add(f"Not enough measured to score. {s.why_not[0].upper()}{s.why_not[1:]}.")
     else:
-        lines = [f"SWING SCORE: {s.score} out of 100", f"Scored on {coverage}."]
+        # The number never appears without what it rests on.
+        add(f"{s.self_comparison_score} from {len(s.scored_on)} of {total} measurements, filmed {IN_WORDS[s.view]}")
         cost = [d for d in s.deductions if d.points]
-        lines += [f"  -{d.points:<4.1f} {d.label}{' (likely, so counted less)' if d.likely else ''}" for d in cost[:TOP]]
+        lines += [f"    -{d.points:<4.1f} {d.label}{' (likely, so counted less)' if d.likely else ''}" for d in cost[:TOP]]
         if len(cost) > TOP:
-            lines.append(f"  -{sum(d.points for d in cost[TOP:]):<4.1f} {len(cost) - TOP} smaller")
+            lines.append(f"    -{sum(d.points for d in cost[TOP:]):<4.1f} {len(cost) - TOP} smaller")
         if not cost:
-            lines.append("  Nothing measured reliably is past its threshold.")
+            lines.append("    Nothing measured reliably is past its threshold.")
+    if s.not_counted and s.self_comparison_score is not None:
+        add(f"Not included, as unreliable in this clip: {', '.join(n.replace('_', ' ') for n in s.not_counted)}.")
     if s.possible:
-        lines += textwrap.wrap("Possible, but too uncertain to count: "
-                               + ", ".join(p["label"].lower() for p in s.possible) + ".", 92)
+        add("Possible, but too uncertain to count: " + ", ".join(p["label"].lower() for p in s.possible) + ".")
+    if s.self_comparison_score is not None:
+        add("Compare it only with the same golfer's swings, from the same camera angle, with about the same "
+            "measurements. It does not rate the whole swing, and cannot rank it against another swing or golfer.")
     return "\n".join(lines)
 
 

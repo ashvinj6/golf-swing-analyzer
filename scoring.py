@@ -1,4 +1,9 @@
-"""One 0-100 score for a swing, from the measurements already made. Fixed rules only.
+"""A 0-100 progress score, for comparing one golfer's own swings over time. Fixed rules only.
+
+It must never be used to rank different swings or golfers. It covers only what could be
+measured in that clip, so a worse swing can score higher because its faults were not seen.
+Two scores are comparable only for the same golfer, the same camera angle and similar
+coverage. Anything that shows a score must say so.
 
 Starts at 100. Each fault found by the rules in coaching.py takes points off:
 
@@ -8,9 +13,6 @@ Severity grows with how far the value is past its threshold. Certainty is 1 for 
 (red) and less for a likely one (orange). Only measurements flagged ok count. Anything
 unseen, implausible or low confidence takes nothing off, and lowers the coverage instead.
 With too little coverage there is no score.
-
-The score is about what was measured, not the whole swing. Compare scores only between
-swings with the same camera angle and similar coverage.
 """
 from dataclasses import dataclass, field
 
@@ -111,9 +113,13 @@ class Deduction:
     same_fault_as: str | None = None
 
 
+PURPOSE = "self-comparison over time only, not for ranking swings or golfers"
+COMPARABLE_ONLY_IF = ("same golfer", "same camera angle (view)", "similar coverage (scored_on)")
+
+
 @dataclass
 class Score:
-    score: int | None
+    self_comparison_score: int | None
     why_not: str | None           # when there is no score
     view: str
     scored_on: list[str]          # measurements that count
@@ -122,6 +128,10 @@ class Score:
     weight_share: float           # of the weights this camera angle can show
     deductions: list[Deduction]   # costliest first. Listed even when there is no score.
     possible: list[dict]          # low-confidence faults, which cost nothing
+    # Saved with every score, so the limits travel with the number. The golfer is not known
+    # here: whoever compares scores must make sure it is the same one.
+    purpose: str = PURPOSE
+    comparable_only_if: tuple[str, ...] = COMPARABLE_ONLY_IF
 
 
 def score_swing(metrics: list[dict], view: str, cfg: ScoreConfig = ScoreConfig(),

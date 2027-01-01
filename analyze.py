@@ -17,10 +17,10 @@ STEPS = [
     ("detect_events.py", "Finding address, top and impact"),
     ("measure_swing.py", "Measuring the swing"),
     ("color_swing.py", "Coloring the skeleton"),
-    ("score_swing.py", "Scoring"),
+    ("score_swing.py", "Working out the progress score"),
     ("coach_swing.py", "Choosing tips"),
 ]
-SHOWN = ("score_swing.py", "coach_swing.py")  # the reports printed at the end
+SHOWN = ("coach_swing.py", "score_swing.py")  # the reports printed at the end
 
 
 def main() -> None:
@@ -50,7 +50,7 @@ def main() -> None:
     base = args.output / args.video.stem
     print(f"\n{events_summary(Path(f'{base}_events.json'))}\n")
     if not args.verbose:  # otherwise already shown
-        print("\n\n".join(reports[s].strip() for s in SHOWN))
+        print("\n\n".join(reports[s].strip() for s in SHOWN) + "\n")
     # Only files from this run: older ones may remain if a phase had nothing to draw.
     pictures = [Path(f"{base}{end}") for end in ("_events_overlay.mp4", "_metrics.jpg", "_colored.jpg", "_colored_overlay.mp4")]
     for path in pictures:

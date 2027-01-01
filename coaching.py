@@ -263,7 +263,7 @@ def _apply(rule: Rule, m: dict, cfg: CoachingConfig) -> Tip | None:
         fires, certain = value > threshold, low > threshold
     if not fires:
         return None
-    because = list(m["reasons"]) if m["status"] == LOW else []
+    because = (list(m["reasons"]) or ["measured with low confidence"]) if m["status"] == LOW else []
     if not certain:
         because.append(f"the plausible range, {low:g} to {high:g}, reaches the threshold of {threshold:g}")
     elif rule.clear:

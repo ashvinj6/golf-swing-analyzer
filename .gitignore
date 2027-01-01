@@ -1,5 +1,17 @@
 .venv/
 __pycache__/
+.DS_Store
 models/
-output/*
+output/
+
+# Keys
 .env
+.env.*
+
+# Swing videos stay off GitHub: some show other people or are not mine to share.
+# The one exception is the demo, which is my own swing.
+videos/
+*.mov
+*.mp4
+*.webm
+!demo/swing.mp4
