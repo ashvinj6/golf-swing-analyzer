@@ -1,9 +1,10 @@
-# Golf Swing Analyzer: phases 1 to 4 and 6 to 8
+# Golf Swing Analyzer: phases 1 to 8
 
 Phase 1 tracks the golfer in a down-the-line swing video, draws the skeleton on
 it, and saves the raw and cleaned landmarks. Phase 2 finds the frames of address,
 top of backswing and impact. Phase 3 measures the swing at those frames. Phase 4
-gives tips from those measurements, by fixed rules.
+gives tips from those measurements, by fixed rules. Phase 5 is optional: an AI
+explains the measured faults and picks drills, and can also check the frames by eye.
 Phase 6 colors the skeleton by what was measured. Phase 7 confirms impact from the ball.
 Phase 8 adds knee flex, head height, balance, stance width and sway.
 
@@ -17,7 +18,7 @@ Phase 8 adds knee flex, head height, balance, stance width and sway.
 
     .venv/bin/python analyze.py --video myswing.mp4
 
-Runs phases 1 to 4 and 6 to 8, and prints the event frames and tips, all offline.
+Runs phases 1 to 4 and 6 to 8, and prints the event frames and tips, all offline. `--ai` adds phase 5.
 `--view` opens the event
 overlay afterwards, `--verbose` shows what each phase prints, and `--reuse-tracking`
 skips the slow tracking phase if this video has already been through it. The phases
@@ -212,6 +213,66 @@ Settings are in `BallConfig` in `ball.py`.
 - **The thresholds are rough.** They were set from seven swings by five golfers. A value just
   past one is only ever "likely"; it must be past by a further margin (`..._clear` in
   `CoachingConfig`) to be red.
+
+## AI analysis
+
+    python analyze.py --video myswing.mp4 --ai          # numbers only: 1 request
+    python analyze.py --video myswing.mp4 --ai-frames   # the AI also looks: 2 requests
+    python ai_swing.py --video myswing.mp4 --dry-run    # save the frames, send nothing
+
+Add `--reuse-tracking` if the video has been through phase 1 already.
+
+**What is sent.** `--ai` sends the measurements and the phase 4 tips to Google's Gemini
+API, and no pictures. `--ai-frames` also sends six cropped frames of the golfer (and
+whatever is behind them); `<name>_ai_frames.jpg` is exactly those pictures. Without either
+flag nothing is sent.
+
+**Free keys are not private.** With a free Gemini key, Google may use what you send to
+improve its products, and human reviewers may see it. With billing turned on it does not.
+Terms: https://ai.google.dev/gemini-api/terms
+
+**Key.** Put `GEMINI_API_KEY=...` in a file called `.env` in this folder (git ignores it), or
+set it in the environment, which wins. To keep it in the macOS Keychain instead of a file:
+
+    security add-generic-password -U -a "$USER" -s golf-swing-analyzer -w   # asks for the key
+    GEMINI_API_KEY="$(security find-generic-password -s golf-swing-analyzer -w)" \
+        python analyze.py --video myswing.mp4 --ai
+
+Two models are used, set at the top of `ai_analysis.py`. Flash-Lite writes the text, and is
+the only one `--ai` uses. With `--ai-frames`, the stronger Gemini Helium looks at the
+pictures, because Flash-Lite answered "about the same" to everything on the test clips.
+Your own limits are at https://aistudio.google.com/rate-limit.
+
+How it works (`ai_analysis.py`):
+
+1. With `--ai-frames` only, the AI looks once and answers seven fixed questions about plain
+   frames. It is not shown any
+   measurement, because agreeing with a number it has already read would mean nothing.
+2. Code compares the answers with the phase 4 tips and sets each fault's source and
+   confidence. `both` is high, or medium if they only partly agree. Measured only is
+   medium for a firm tip and low for a hedged one. Observed only is always low.
+3. The AI words the explanations and picks a drill from `drills.json`. Text with a link,
+   a number that was not measured, a never-coached topic, or an uncertain fault stated
+   as fact is replaced by fixed wording, and the report says so.
+   Sentences that claim a consequence, name something never measured (club path, contact,
+   ball flight, balance and so on) or drift to another part of the body are cut.
+   So is any sentence with a word that is neither in the measured text nor in a short list
+   of neutral words, since no list of forbidden phrases can be complete.
+   A hedged measurement stays hedged in every clause about it, even when the AI agrees and
+   the fault as a whole is high confidence.
+
+Without frames every fault is `measured`, so none can reach high confidence.
+
+If the AI sees a fault that was measured and found within range, it goes under "not
+confirmed" and gets no drill. Standing up and hips moving to the ball are reported
+together as early extension. Results are saved in `<name>_ai.json`.
+
+`drills.json` holds the faults, most important first, and the drills allowed for each.
+Edit it freely; mistakes are reported when it is loaded. The videos were picked from
+their titles and descriptions and **have not been checked by a coach**.
+
+`high` confidence means two views agree that a fault is there. It does not make the
+measured amount any more exact.
 
 ## Limits of single-camera tracking
 

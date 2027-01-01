@@ -27,6 +27,10 @@ def main() -> None:
     p.add_argument("--output", type=Path, default=HERE / "output", help="output folder")
     p.add_argument("--reuse-tracking", action="store_true",
                    help="skip the slow first phase and use its saved results for this video")
+    p.add_argument("--ai", action="store_true",
+                   help="also send the measurements to the Gemini API for explanations and drills")
+    p.add_argument("--ai-frames", action="store_true",
+                   help="as --ai, and also send six frames so the AI can check the measurements by eye")
     p.add_argument("--view", action="store_true", help="open the event overlay in the viewer when done")
     p.add_argument("--verbose", action="store_true", help="show everything each phase prints")
     args = p.parse_args()
@@ -50,14 +54,22 @@ def main() -> None:
     for path in pictures:
         if path.is_file() and path.stat().st_mtime >= started - 1:
             print(f"look at:  {path}")
+    if args.ai or args.ai_frames:
+        print("\nAsking the AI ...", end="\n" if args.verbose else " ", flush=True)
+        begun = time.time()
+        try:
+            report = run("ai_swing.py", args, *(["--frames"] if args.ai_frames else []))
+        except SystemExit as e:
+            raise SystemExit(f"{e}\nThe tips above do not depend on it.")
+        print(f"{time.time() - begun:.0f} s\n\n{report.strip()}")
     if args.view:
         from viewer import view
         view(pictures[0])
 
 
-def run(script: str, args: argparse.Namespace) -> str:
+def run(script: str, args: argparse.Namespace, *extra: str) -> str:
     """Run one phase and return what it printed. Stops everything if it fails."""
-    command = [sys.executable, str(HERE / script), "--video", str(args.video), "--output", str(args.output)]
+    command = [sys.executable, str(HERE / script), "--video", str(args.video), "--output", str(args.output), *extra]
     if args.verbose:
         code, out, err = subprocess.run(command).returncode, "", ""
     else:

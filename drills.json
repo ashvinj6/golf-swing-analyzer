@@ -1,0 +1,159 @@
+{
+  "about": [
+    "Edit this file to change drills. Faults are listed most important first; that order breaks ties in the report.",
+    "Each fault lists the drill ids the AI may choose from. The first is used if the AI's choice is not allowed.",
+    "Set checked_by_coach to true once a coach has watched the video and agrees with it."
+  ],
+  "faults": {
+    "early_extension": {
+      "name": "early extension",
+      "drills": [
+        "chair_behind",
+        "head_on_wall_slow"
+      ]
+    },
+    "head_forward": {
+      "name": "head moving towards the ball",
+      "drills": [
+        "head_on_wall_check"
+      ]
+    },
+    "head_drops": {
+      "name": "head dropping",
+      "drills": [
+        "head_on_wall_check"
+      ]
+    },
+    "head_lifts": {
+      "name": "head lifting",
+      "drills": [
+        "stop_lifting"
+      ]
+    },
+    "head_back": {
+      "name": "head moving away from the ball",
+      "drills": [
+        "head_on_wall_check"
+      ]
+    },
+    "setup_upright": {
+      "name": "upright setup",
+      "drills": [
+        "hip_hinge"
+      ]
+    },
+    "setup_bent": {
+      "name": "bent-over setup",
+      "drills": [
+        "hip_hinge_balance"
+      ]
+    },
+    "tempo_quick": {
+      "name": "quick backswing",
+      "drills": [
+        "count_tempo"
+      ]
+    },
+    "tempo_slow": {
+      "name": "slow backswing",
+      "drills": [
+        "count_tempo"
+      ]
+    },
+    "rounded_back": {
+      "name": "rounded back at setup",
+      "drills": [
+        "straight_back"
+      ]
+    },
+    "lead_arm_bent": {
+      "name": "bent lead arm at the top",
+      "drills": [
+        "arm_width"
+      ]
+    }
+  },
+  "drills": {
+    "chair_behind": {
+      "text": "Make slow swings with your backside touching a chair or wall, and keep it touching through impact.",
+      "video": {
+        "url": "https://www.youtube.com/watch?v=RCJB3YRX4Rg",
+        "title": "AR Golf Tips - Chair Drill for Early Extension",
+        "channel": "Addison Reserve Country Club"
+      },
+      "checked_by_coach": false
+    },
+    "head_on_wall_slow": {
+      "text": "Without a club, set up with your head lightly against a wall and make slow swings, keeping it there through impact.",
+      "video": {
+        "url": "https://www.youtube.com/watch?v=MG8NYsNmjNo",
+        "title": "Golf Drill to Stop Early Extension Using Head Against the Wall",
+        "channel": "Joal Harding"
+      },
+      "checked_by_coach": false
+    },
+    "head_on_wall_check": {
+      "text": "Without a club, set up with your head lightly against a wall. Swing slowly and notice if your head slides or changes pressure.",
+      "video": {
+        "url": "https://www.youtube.com/watch?v=78ZUqnSBrJs",
+        "title": "Head Against the Wall Drill",
+        "channel": "mygolfinstructor"
+      },
+      "checked_by_coach": false
+    },
+    "stop_lifting": {
+      "text": "Make half swings while keeping your head level with one spot on the background, and check it on video.",
+      "video": {
+        "url": "https://www.youtube.com/watch?v=BfFGWn67-E4",
+        "title": "Stop Lifting Your Head In The Golf Downswing 🔥 2 Simple Drills That Work 🔥",
+        "channel": "Hitting It Solid Golf"
+      },
+      "checked_by_coach": false
+    },
+    "hip_hinge": {
+      "text": "Bend forward from the hips, not the waist, until your arms hang freely below your shoulders.",
+      "video": {
+        "url": "https://www.youtube.com/watch?v=gqWY6A89VWU",
+        "title": "Simplify YOUR Golf Set up (Posture Hip hinge drill)",
+        "channel": "Buzz About Golf"
+      },
+      "checked_by_coach": false
+    },
+    "hip_hinge_balance": {
+      "text": "Practice the hip hinge, then stand slightly taller until your weight feels balanced over the middle of your feet.",
+      "video": {
+        "url": "https://www.youtube.com/watch?v=tPcrSIdC314",
+        "title": "Hip Hinge Drill | Swing Fit: Episode 2",
+        "channel": "Mizner Country Club"
+      },
+      "checked_by_coach": false
+    },
+    "straight_back": {
+      "text": "Stand tall with the club held out in front of you, set your back and shoulders, then bend from the hips to the ball.",
+      "video": {
+        "url": "https://www.youtube.com/watch?v=Y9JBRv0OGj8",
+        "title": "Golf Posture Drill - Quick Tip to Get Rid of a Rounded Back Posture",
+        "channel": "Golf Distillery"
+      },
+      "checked_by_coach": false
+    },
+    "count_tempo": {
+      "text": "Count \"one, two, three\" to the top and \"one\" to the ball.",
+      "video": {
+        "url": "https://www.youtube.com/watch?v=lPQdWjK9ArE",
+        "title": "Golfplan : Indoor : Count 1, 2, 3 for Tempo",
+        "channel": "golfshotgps"
+      },
+      "checked_by_coach": false
+    },
+    "arm_width": {
+      "text": "Make slow backswings, keeping your hands as far from your chest as is comfortable, and stop at the top to check your lead arm.",
+      "video": {
+        "url": "https://www.youtube.com/watch?v=tgIYbuzOzAU",
+        "title": "HOW TO KEEP THE LEAD ARM STRAIGHTER IN THE BACKSWING - GOLF TIP",
+        "channel": "TruGolf Academy"
+      },
+      "checked_by_coach": false
+    }
+  }
+}
