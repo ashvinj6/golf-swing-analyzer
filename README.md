@@ -179,6 +179,10 @@ Red at impact needs impact itself to be certain, which in practice means the bal
 ball-sized thing on the ground in front of the golfer that is there before impact and gone
 after it. Balls in a basket or lying on the mat stay put, so they are never candidates.
 
+- Where it looks depends on the camera angle: beside the feet from down the line, in front of
+  them (lower in the picture) from face-on, and both in between. From face-on the ball may
+  also look bigger, as it is nearer the camera.
+- If several things change there (a shadow, a shoe), the one that leaves at impact is used.
 - Impact is the last frame with the ball still on its spot; it leaves before the next one.
 - If that is within 0.06 s of the estimate from the body, impact moves to it and its
   confidence becomes 0.9. That number is a chosen setting, not a measured success rate.
