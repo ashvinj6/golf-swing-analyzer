@@ -1,7 +1,5 @@
 # Golf Swing Analyzer
 
-**One phone video in, measured swing faults and drills out. When it can't see something, it says so.**
-
 ![A golf swing with a tracked skeleton. It is green until impact, when the spine turns orange and the hips turn red.](demo/swing.gif)
 
 *My own swing at half speed, paused at impact. Green means nothing was flagged, orange is a likely issue and red is a
