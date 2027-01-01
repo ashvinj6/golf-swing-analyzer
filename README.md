@@ -29,7 +29,7 @@ being told the measurement.
 | | |
 |---|---|
 | **Measured, uncertain** | "Your backswing may be a little quick for your downswing: it measured roughly 2.1 to 1, where about 3 to 1 is typical." |
-| **Fix and drill** | "Count "one, two, three" to the top and "one" to the ball." [Count 1, 2, 3 for Tempo](https://www.youtube.com/watch?v=lPQdWjK9ArE) (not yet checked by a coach) |
+| **Fix and drill** | "Count "one, two, three" to the top and "one" to the ball." [Count 1, 2, 3 for Tempo](https://www.youtube.com/watch?v=lPQdWjK9ArE) |
 
 ### What it refused to call a fault
 
