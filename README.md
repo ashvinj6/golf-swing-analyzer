@@ -1,4 +1,4 @@
-# Golf Swing Analyzer: phases 1 to 9
+# Golf Swing Analyzer: phases 1 to 10
 
 Phase 1 tracks the golfer in a down-the-line swing video, draws the skeleton on
 it, and saves the raw and cleaned landmarks. Phase 2 finds the frames of address,
@@ -8,6 +8,7 @@ explains the measured faults and picks drills, and can also check the frames by 
 Phase 6 colors the skeleton by what was measured. Phase 7 confirms impact from the ball.
 Phase 8 adds knee flex, head height, balance, stance width and sway.
 Phase 9 measures shoulder turn, hip turn and X-factor, from face-on only.
+Phase 10 gives the swing one score.
 
 ## Setup
 
@@ -19,7 +20,7 @@ Phase 9 measures shoulder turn, hip turn and X-factor, from face-on only.
 
     .venv/bin/python analyze.py --video myswing.mp4
 
-Runs phases 1 to 4 and 6 to 9, and prints the event frames and tips, all offline. `--ai` adds phase 5.
+Runs phases 1 to 4 and 6 to 10, and prints the event frames, score and tips, all offline. `--ai` adds phase 5.
 `--view` opens the event
 overlay afterwards, `--verbose` shows what each phase prints, and `--reuse-tracking`
 skips the slow tracking phase if this video has already been through it. The phases
@@ -234,6 +235,29 @@ turn minus hip turn.
 - Small turns are vague, so hips that hardly turn can only ever be "likely".
 - Confidence is never above 0.6.
 - The AI layer is not given these, and may not mention them.
+
+## Swing score
+
+    python score_swing.py --video myswing.mp4   # after measure_swing.py
+
+Prints a score from 0 to 100 and writes `<name>_score.json`. It starts at 100, and each
+fault found by the coaching rules takes points off:
+
+    points = weight of the measurement x severity x certainty
+
+- **Weight** is how much the fault matters: early extension and tempo most.
+- **Severity** starts at 0.2 at the threshold and rises evenly to 1 far past it.
+- **Certainty** is 1 for a firm fault and 0.5 for a likely one.
+- Only `ok` measurements count. Low-confidence faults are listed as possible and cost
+  nothing, and neither does anything the camera could not see.
+- Measurements of the same movement, such as standing up and hips moving to the ball, are
+  charged once, at the costliest.
+- There is no score with fewer than 6 reliable measurements, or if they make up less than
+  60% of the weight this camera angle can show.
+
+It scores what was measured, not the whole swing, and a fault that was too uncertain to
+count leaves it too high. Compare scores only between swings filmed from the same angle
+with similar coverage. Weights and limits are rough, and are in `ScoreConfig` in `scoring.py`.
 
 ## AI analysis
 

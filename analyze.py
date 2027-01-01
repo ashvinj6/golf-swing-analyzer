@@ -17,8 +17,10 @@ STEPS = [
     ("detect_events.py", "Finding address, top and impact"),
     ("measure_swing.py", "Measuring the swing"),
     ("color_swing.py", "Coloring the skeleton"),
-    ("coach_swing.py", "Choosing tips"),  # last, because its report is the one printed
+    ("score_swing.py", "Scoring"),
+    ("coach_swing.py", "Choosing tips"),
 ]
+SHOWN = ("score_swing.py", "coach_swing.py")  # the reports printed at the end
 
 
 def main() -> None:
@@ -37,18 +39,18 @@ def main() -> None:
     if not args.video.is_file():
         raise SystemExit(f"Video not found: {args.video}")
 
-    started = time.time()
+    started, reports = time.time(), {}
     steps = STEPS[1:] if args.reuse_tracking else STEPS
     for n, (script, label) in enumerate(steps, 1):
         print(f"[{n}/{len(steps)}] {label} ...", end="\n" if args.verbose else " ", flush=True)
         begun = time.time()
-        report = run(script, args)
+        reports[script] = run(script, args)
         print(f"{time.time() - begun:.0f} s")
 
     base = args.output / args.video.stem
     print(f"\n{events_summary(Path(f'{base}_events.json'))}\n")
     if not args.verbose:  # otherwise already shown
-        print(report.strip())
+        print("\n\n".join(reports[s].strip() for s in SHOWN))
     # Only files from this run: older ones may remain if a phase had nothing to draw.
     pictures = [Path(f"{base}{end}") for end in ("_events_overlay.mp4", "_metrics.jpg", "_colored.jpg", "_colored_overlay.mp4")]
     for path in pictures:
