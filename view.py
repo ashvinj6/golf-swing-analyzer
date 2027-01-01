@@ -18,8 +18,10 @@ IN_WORDS = {DOWN_THE_LINE: "down the line", FACE_ON: "face-on", ANGLED: "between
 # Forward bend and movement towards the ball run along a face-on camera's view.
 NEEDS_DOWN_THE_LINE = ("spine_tilt_address", "spine_change_impact", "hip_toward_ball_impact", "head_toward_ball_impact",
                        "knee_flex_address")
-# Stance and sway run along a down-the-line camera's view.
-NEEDS_FACE_ON = ("stance_width_address", "hip_sway_top", "head_sway_top")
+# Stance and sway run along a down-the-line camera's view, and turn is only visible as the
+# shoulders and hips getting narrower (turn.py).
+NEEDS_FACE_ON = ("stance_width_address", "hip_sway_top", "head_sway_top", "shoulder_turn_top", "hip_turn_top",
+                 "x_factor_top")
 
 
 @dataclass(frozen=True)

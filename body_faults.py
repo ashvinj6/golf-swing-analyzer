@@ -102,7 +102,7 @@ def follow(video: Path, poses: list[FramePose], events: list[dict], width: int, 
         lo, hi = e["frame_range"]
         ranges |= {i for i in np.linspace(lo, hi, min(hi - lo + 1, 9)).round().astype(int).tolist() if seen[i]}
         ranges.add(e["frame"])
-    ranges |= {i for i in _tops(ev["top"], poses)}
+    ranges |= {i for i in top_frames(ev["top"], poses)}
     first, last = ev["impact"]["frame_range"]
     after, latest = [], -np.inf
     for i in np.flatnonzero(seen & (t >= t[first] + cfg.finish_from_s)
@@ -126,7 +126,7 @@ def follow(video: Path, poses: list[FramePose], events: list[dict], width: int, 
     return Track(size, a, camera, head, sorted(swing | {address, impact}), after)
 
 
-def _tops(top: dict, poses: list[FramePose]) -> list[int]:
+def top_frames(top: dict, poses: list[FramePose]) -> list[int]:
     """Every frame that any cue suggests could be the top, thinned to at most 15."""
     lo, hi = (f(*top["frame_range"], *top["cues"].values()) for f in (min, max))
     some = {*np.linspace(lo, hi, min(hi - lo + 1, 14)).round().astype(int).tolist(), top["frame"]}
@@ -316,7 +316,7 @@ def _sideways(stance: Metric, hip_sway: Metric, head_sway: Metric, poses, points
 
     # Only frames that were read have a camera position.
     starts, tops = ([i for i in found if i in track.camera] for found in
-                    (_span(ev["address"], poses), _tops(ev["top"], poses)))
+                    (_span(ev["address"], poses), top_frames(ev["top"], poses)))
     hip_sway.value = hips(address, top)
     near = [hips(f, top) for f in starts] + [hips(address, g) for g in tops]
     hip_sway.value_range = (min(near), max(near))

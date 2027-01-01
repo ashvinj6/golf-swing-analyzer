@@ -57,27 +57,32 @@ class Style:
     lit_glow: float = 0.55       # and under a lit part
 
 # Which metrics color which part of the body, and when. Anything missing here is not
-# judged at that moment and stays gray. Shoulder turn, hip turn, X-factor and separation
-# must never be added: their depth is a guess.
+# judged at that moment and stays plain green. Separation at impact must never be added: one
+# camera cannot see it. Turn is only there from face-on (see turn.py).
 PARTS = {
     "address": {"spine": ["spine_tilt_address"], "legs": ["knee_flex_address", "stance_width_address"]},
-    "top": {"head": ["head_sway_top"], "hips": ["hip_sway_top"]},
+    "top": {"shoulders": ["shoulder_turn_top", "x_factor_top"], "head": ["head_sway_top"],
+            "hips": ["hip_sway_top", "hip_turn_top"]},
     "impact": {"spine": ["spine_change_impact"],
                "head": ["head_toward_ball_impact", "head_rise_impact"],
                "hips": ["hip_toward_ball_impact"]},
     # Head height is judged over the whole swing, so it is shown once the swing is over.
     "finish": {"head": ["head_lift_swing", "head_dip_swing"], "hips": ["finish_drift"]},
 }
-BODY = ("spine", "head", "hips", "legs")
+BODY = ("spine", "head", "hips", "legs", "shoulders")
 WORDS = {"setup_upright": "too upright", "setup_bent": "bent far over", "standing_up": "standing up",
          "hips_to_ball": "moving to the ball", "head_back": "moving back", "head_forward": "moving to the ball",
          "head_drops": "dropping", "head_lifts": "lifting", "tempo_quick": "quick backswing",
          "tempo_slow": "slow backswing",
          "knees_straight": "knees too straight", "knees_bent": "knees bent far", "head_lifts_swing": "rose in the swing",
          "head_dips_swing": "dipped in the swing", "off_balance": "off balance", "stance_too_narrow": "narrow stance",
-         "stance_too_wide": "wide stance", "hips_sway": "swaying", "head_sways": "swaying"}
+         "stance_too_wide": "wide stance", "hips_sway": "swaying", "head_sways": "swaying",
+         "shoulders_short": "short turn", "shoulders_over": "turning very far", "hips_short": "hardly turning",
+         "hips_over": "turning very far", "little_x_factor": "turning with the hips",
+         "large_x_factor": "turning far past the hips"}
 # What "good" means where the part's name does not make it clear.
-GOOD_WORDS = {"head_lift_swing": "steady in the swing", "head_dip_swing": "steady in the swing", "finish_drift": "balanced"}
+GOOD_WORDS = {"head_lift_swing": "steady in the swing", "head_dip_swing": "steady in the swing", "finish_drift": "balanced",
+              "shoulder_turn_top": "good turn", "x_factor_top": "good turn", "hip_turn_top": "good"}
 EARS = [LANDMARK_NAMES.index("left_ear"), LANDMARK_NAMES.index("right_ear")]
 # Left out for a cleaner figure: the face (a ring instead), the fingers, the heels, and the
 # sides of the torso (the spine instead).
@@ -292,7 +297,7 @@ def _background(image: np.ndarray, style: Style) -> np.ndarray:
 
 def draw_body(image: np.ndarray, pose, head: np.ndarray, torso: float, parts: dict[str, Verdict],
               strength: float, style: Style) -> None:
-    """A green skeleton, with the spine, head, hips and legs lit in their verdict's color.
+    """A green skeleton, with the spine, head, hips, legs and shoulders lit in their verdict's color.
     The left and right colors of the phase 1 overlay are not used: red means a fault here."""
     h, w = image.shape[:2]
     points = pose.image[:, :2] * [w, h]
@@ -318,6 +323,9 @@ def draw_body(image: np.ndarray, pose, head: np.ndarray, torso: float, parts: di
     if k:
         width = line + (style.lit_line * torso - line) * k
         parts_drawn += [("line", (points[i], points[j]), width, color, k) for i, j in LEG_BONES]
+    color, k = look("shoulders")
+    if k:
+        parts_drawn.append(("line", tuple(points[SHOULDERS]), line + (style.lit_line * torso - line) * k, color, k))
     color, k = look("spine")
     width = line + (style.lit_line * torso - line) * k
     parts_drawn += [("line", (pelvis, neck), width, color, k), ("dot", (neck,), max(joint, width * 0.75), color, k)]

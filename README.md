@@ -1,4 +1,4 @@
-# Golf Swing Analyzer: phases 1 to 8
+# Golf Swing Analyzer: phases 1 to 9
 
 Phase 1 tracks the golfer in a down-the-line swing video, draws the skeleton on
 it, and saves the raw and cleaned landmarks. Phase 2 finds the frames of address,
@@ -7,6 +7,7 @@ gives tips from those measurements, by fixed rules. Phase 5 is optional: an AI
 explains the measured faults and picks drills, and can also check the frames by eye.
 Phase 6 colors the skeleton by what was measured. Phase 7 confirms impact from the ball.
 Phase 8 adds knee flex, head height, balance, stance width and sway.
+Phase 9 measures shoulder turn, hip turn and X-factor, from face-on only.
 
 ## Setup
 
@@ -18,7 +19,7 @@ Phase 8 adds knee flex, head height, balance, stance width and sway.
 
     .venv/bin/python analyze.py --video myswing.mp4
 
-Runs phases 1 to 4 and 6 to 8, and prints the event frames and tips, all offline. `--ai` adds phase 5.
+Runs phases 1 to 4 and 6 to 9, and prints the event frames and tips, all offline. `--ai` adds phase 5.
 `--view` opens the event
 overlay afterwards, `--verbose` shows what each phase prints, and `--reuse-tracking`
 skips the slow tracking phase if this video has already been through it. The phases
@@ -125,11 +126,8 @@ it does not include error in the pose itself.
   landmarks slide off the face near impact. The hips have no such check: compared
   with the outline of the body they may read 3 to 4% too far towards the ball.
   Movement towards the target cannot be seen from this angle.
-- **Shoulder turn, hip turn and X-factor** use the model's depth guess. On both test
-  clips shoulder turn reads high (111 and 128 degrees), partly because the model has
-  the shoulders about 20 degrees open at address. No correction is applied.
-- **Separation at impact is not usable yet.** On both test clips the model has the
-  hips still turned about 20 degrees away from the target at impact.
+- **Shoulder turn, hip turn and X-factor** are only measured from face-on; see below.
+- **Separation at impact is not measured.** One camera cannot tell open from closed there.
 - **Spine change at impact** moves several degrees within a few frames, so it is
   sensitive to the exact impact frame.
 
@@ -144,8 +142,7 @@ belongs to one metric and fires past one threshold in `CoachingConfig`.
   across the threshold.
 - `low_confidence` metrics give a hedged tip.
 - `implausible` and `unavailable` metrics are skipped and listed with the reason.
-- Shoulder turn, X-factor and separation at impact are never coached on. Hip turn is
-  left out too, as it is only good for comparing your own swings.
+- Separation at impact is never coached on. Turn and X-factor only give tips from face-on.
 
 The thresholds are rough working values, not published standards.
 
@@ -169,7 +166,8 @@ the whole swing at half speed. No AI is used.
   impact. Legs: knee flex or stance width at address. At the finish, the head shows its
   height over the whole swing and the hips show balance. Sway shows at the top, from
   face-on only. Tempo is text only, under the stills.
-- Shoulder turn, hip turn, X-factor and separation never color anything.
+- Shoulder turn and X-factor color the shoulder line at the top, and hip turn the hips, from
+  face-on only. Separation at impact never colors anything.
 - Thresholds are those in `MetricConfig` and `CoachingConfig`.
 
 Red at impact needs impact itself to be certain, which in practice means the ball was found
@@ -213,6 +211,25 @@ Settings are in `BallConfig` in `ball.py`.
 - **The thresholds are rough.** They were set from seven swings by five golfers. A value just
   past one is only ever "likely"; it must be past by a further margin (`..._clear` in
   `CoachingConfig`) to be red.
+
+## Turn and X-factor
+
+`turn.py` measures how far the shoulders and hips turn by the top, from a face-on camera.
+From any other angle they are `unavailable` ("couldn't see").
+
+It uses no depth. Seen from the front, a line of shoulders or hips turned by some angle
+looks as wide as its width at address times the cosine of that angle. X-factor is shoulder
+turn minus hip turn.
+
+**These are approximate.** Use them to compare your own swings filmed the same way.
+
+- They read lower than textbook degrees: a skilled golfer measured about 70, 45 and 25. The
+  limits in `CoachingConfig` are on this scale, and rest on two swings by that one golfer.
+- Stand square to the camera at address. Each degree off moves the turn by about one, and
+  `value_range` allows for 10. X-factor moves less, as both lines shift together.
+- Small turns are vague, so hips that hardly turn can only ever be "likely".
+- Confidence is never above 0.6.
+- The AI layer is not given these, and may not mention them.
 
 ## AI analysis
 
@@ -277,8 +294,8 @@ measured amount any more exact.
 ## Limits of single-camera tracking
 
 - **Depth is guessed.** `z` and the world coordinates are model estimates, not
-  measurements. From down the line, hip and shoulder turn, weight shift toward
-  the target and arm distance from the body along the camera axis rest on that guess.
+  measurements. From down the line, weight shift toward the target and arm distance
+  from the body along the camera axis rest on that guess. Turn is not taken from it.
 - **The lead side is hidden** by the trail side for much of the swing. Those
   landmarks still get coordinates, so check `visibility` before using them.
 - **High `visibility` does not mean correct.** On the first test clip the trail

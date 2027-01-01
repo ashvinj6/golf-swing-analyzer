@@ -21,8 +21,8 @@ Angle conventions, all in degrees:
   are positive. Movement towards the target is along the camera's view and cannot be
   seen from down the line.
 
-Turns depend on the model's guess at depth. They are for comparing one golfer's
-swings filmed the same way, not absolute degrees.
+The turns and separations made here rest on the model's guess at depth, which proved too
+noisy to use. measure_swing.py replaces them with those of turn.py before saving.
 """
 from dataclasses import dataclass, field
 

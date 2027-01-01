@@ -64,6 +64,19 @@ class CoachingConfig:
     head_sway_high: float = 15
     head_sway_clear: float = 8
 
+    # --- Phase 9. Degrees on the scale of turn.py, which reads lower than textbook values: a
+    # skilled golfer measured about 70 (shoulders), 45 (hips) and 25 (X-factor). One golfer
+    # is very little to go on, so these only catch swings far from that. ---
+    shoulder_turn_low: float = 50
+    shoulder_turn_high: float = 105
+    shoulder_turn_clear: float = 10
+    hip_turn_low: float = 20
+    hip_turn_high: float = 65
+    hip_turn_clear: float = 8
+    x_factor_low: float = 10
+    x_factor_high: float = 50
+    x_factor_clear: float = 8
+
 
 @dataclass(frozen=True)
 class Rule:
@@ -166,14 +179,36 @@ RULES = [
          "Your head slides away from the target in the backswing, by {size:.0f}% of your torso length.",
          "Your head may be sliding away from the target in the backswing: roughly {size:.0f}% of your torso length.",
          "Make slow backswings while keeping your head in front of one spot on the background.", "head_sway_clear"),
+    # Phase 9. Always "roughly", even when firm: the method is approximate.
+    Rule("shoulders_short", "shoulder_turn_top", "below", "shoulder_turn_low", "turn",
+         "Your shoulders make a short turn in the backswing: roughly {value:.0f} degrees.",
+         "Your shoulders may be making a short turn in the backswing: roughly {value:.0f} degrees.",
+         "Make slow backswings until your back faces the target, as far as is comfortable.", "shoulder_turn_clear"),
+    Rule("shoulders_over", "shoulder_turn_top", "above", "shoulder_turn_high", "turn",
+         "Your shoulders turn very far in the backswing: roughly {value:.0f} degrees.",
+         "Your shoulders may be turning very far in the backswing: roughly {value:.0f} degrees.",
+         "Make three-quarter backswings, and stop when your back faces the target.", "shoulder_turn_clear"),
+    Rule("hips_short", "hip_turn_top", "below", "hip_turn_low", "turn",
+         "Your hips hardly turn in the backswing: roughly {value:.0f} degrees.",
+         "Your hips may not be turning much in the backswing: roughly {value:.0f} degrees.",
+         "Make slow backswings and let your trail hip turn behind you.", "hip_turn_clear"),
+    Rule("hips_over", "hip_turn_top", "above", "hip_turn_high", "turn",
+         "Your hips turn very far in the backswing: roughly {value:.0f} degrees.",
+         "Your hips may be turning very far in the backswing: roughly {value:.0f} degrees.",
+         "Make slow backswings while keeping some bend in your trail knee.", "hip_turn_clear"),
+    Rule("little_x_factor", "x_factor_top", "below", "x_factor_low", "turn",
+         "Your shoulders and hips turn by nearly the same amount: the gap is roughly {value:.0f} degrees.",
+         "Your shoulders and hips may be turning by nearly the same amount: the gap is roughly {value:.0f} degrees.",
+         "Make slow backswings, letting your shoulders keep turning after your hips have stopped.", "x_factor_clear"),
+    Rule("large_x_factor", "x_factor_top", "above", "x_factor_high", "turn",
+         "Your shoulders turn much farther than your hips: the gap is roughly {value:.0f} degrees.",
+         "Your shoulders may be turning much farther than your hips: the gap is roughly {value:.0f} degrees.",
+         "Let your hips turn a little more with your shoulders in slow backswings.", "x_factor_clear"),
 ]
 
 # Never coached on, even if a clip happens to give a normal-looking value.
 NOT_COACHED = {
-    "shoulder_turn_top": "unreliable from one camera",
-    "x_factor_top": "unreliable from one camera",
     "separation_impact": "unreliable from one camera",
-    "hip_turn_top": "only good for comparing your own swings, so there is no target to coach to",
 }
 
 
