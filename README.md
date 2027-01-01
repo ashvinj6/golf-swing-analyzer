@@ -146,13 +146,9 @@ API key, and nothing is sent without one of those flags. See
 
 - **One camera.** Body turn is an approximation that reads lower than textbook figures, and some things can't be seen
   from a given angle at all.
-- **No club tracking.** It knows nothing about club path, club face or ball flight.
-- **Rough thresholds.** They were set from a handful of swings, not a study, and haven't been checked against motion
-  capture or by a coach.
-- **Confidence is a heuristic**, not a probability.
+- **Confidence is a heuristic** instead of a probability.
 - **Less tested from the front.** Head tracking and the start of the swing are weaker there, so more gets marked as
   uncertain.
-- **One real-time swing per clip.** Slow-motion exports don't work.
 
 ## Roadmap
 
